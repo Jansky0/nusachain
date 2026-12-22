@@ -1,0 +1,11 @@
+{
+    "name": "Logistik",
+    "alias": "logistik",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Logistik\\Providers\\LogistikServiceProvider"
+    ],
+    "files": []
+}

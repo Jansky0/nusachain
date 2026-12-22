@@ -1,0 +1,595 @@
+import 'package:flutter/material.dart';
+import '../models/nusachain_models.dart';
+import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/styled_card.dart';
+
+class LaporPage extends StatefulWidget {
+  final ApiService api;
+  final String selectedRegion;
+  final String? prefillKomoditas;
+  final String? prefillWilayah;
+  final int? prefillHet;
+  final int prefillTick;
+  final VoidCallback onGoHome;
+
+  const LaporPage({
+    super.key,
+    required this.api,
+    this.selectedRegion = 'Semua Wilayah',
+    this.prefillKomoditas,
+    this.prefillWilayah,
+    this.prefillHet,
+    this.prefillTick = 0,
+    required this.onGoHome,
+  });
+
+  @override
+  State<LaporPage> createState() => _LaporPageState();
+}
+
+class _LaporPageState extends State<LaporPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _namaController = TextEditingController(text: 'Rendi');
+  final _wilayahController = TextEditingController(text: 'Kalabahi (Alor)');
+  final _pasarController = TextEditingController();
+  final _hargaController = TextEditingController();
+  final _hetController = TextEditingController(text: '12500');
+  final _keteranganController = TextEditingController();
+
+  String _selectedKomoditas = 'Beras Medium';
+  bool _submitting = false;
+
+  static const Map<String, ({int het, IconData icon})> _komoditasCatalog = {
+    'Beras Medium': (het: 12500, icon: Icons.rice_bowl_outlined),
+    'Minyak Goreng Kita': (het: 15700, icon: Icons.water_drop_outlined),
+    'Gula Pasir Curah': (het: 17500, icon: Icons.grain_outlined),
+    'LPG 3 Kg': (het: 20000, icon: Icons.local_fire_department_outlined),
+  };
+
+  static const List<String> _conditionTags = [
+    'Stok Menipis',
+    'Pembelian Dibatasi',
+    'Alasan Kapal Telat',
+    'Nota Tersedia',
+  ];
+
+  @override
+  void didUpdateWidget(covariant LaporPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.prefillTick != oldWidget.prefillTick) {
+      if (widget.prefillKomoditas != null &&
+          _komoditasCatalog.containsKey(widget.prefillKomoditas)) {
+        _selectedKomoditas = widget.prefillKomoditas!;
+      }
+      if (widget.prefillWilayah != null && widget.prefillWilayah!.isNotEmpty) {
+        _wilayahController.text = widget.prefillWilayah!;
+      }
+      if (widget.prefillHet != null && widget.prefillHet! > 0) {
+        _hetController.text = widget.prefillHet.toString();
+      }
+    } else if (widget.selectedRegion != oldWidget.selectedRegion &&
+        widget.selectedRegion != 'Semua Wilayah') {
+      _wilayahController.text = widget.selectedRegion;
+    }
+  }
+
+  @override
+  void dispose() {
+    _namaController.dispose();
+    _wilayahController.dispose();
+    _pasarController.dispose();
+    _hargaController.dispose();
+    _hetController.dispose();
+    _keteranganController.dispose();
+    super.dispose();
+  }
+
+  void _appendTag(String tag) {
+    final current = _keteranganController.text.trim();
+    if (current.contains(tag)) return;
+    _keteranganController.text = current.isEmpty ? tag : '$current, $tag';
+    setState(() {});
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final komoditas = _selectedKomoditas;
+    final pasar = _pasarController.text.trim();
+    final harga = int.parse(_hargaController.text.trim());
+    final het = int.parse(_hetController.text.trim());
+
+    setState(() => _submitting = true);
+    final sentToServer = await widget.api.submitAduan(
+      namaPelapor: _namaController.text.trim(),
+      wilayah: _wilayahController.text.trim(),
+      lokasiPasar: pasar,
+      namaKomoditas: komoditas,
+      hargaDilaporkan: harga,
+      hetAcuan: het,
+      keterangan: _keteranganController.text.trim().isEmpty
+          ? null
+          : _keteranganController.text.trim(),
+    );
+
+    if (!mounted) return;
+    setState(() => _submitting = false);
+
+    _pasarController.clear();
+    _hargaController.clear();
+    _keteranganController.clear();
+
+    final ticketId = widget.api.aduans.isNotEmpty
+        ? widget.api.aduans.first.id
+        : DateTime.now().millisecondsSinceEpoch % 1000;
+
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: sentToServer ? AppTheme.successSoft : AppTheme.warningSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                sentToServer ? Icons.check_circle_outline : Icons.cloud_off,
+                color: sentToServer ? AppTheme.success : AppTheme.warning,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              sentToServer
+                  ? 'Tiket Aduan Terkirim'
+                  : 'Tersimpan di Cache Offline',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Kode Tiket: #NC-$ticketId',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '$komoditas di $pasar (${formatRupiah(harga)} vs HET ${formatRupiah(het)}) telah dicatat untuk verifikasi Satgas Pangan.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              widget.onGoHome();
+            },
+            child: const Text('Ke Beranda'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Lihat Riwayat'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final aduans = widget.api.aduans;
+    final enteredHarga = int.tryParse(_hargaController.text.trim());
+    final enteredHet = int.tryParse(_hetController.text.trim());
+    final hasDiff = enteredHarga != null && enteredHet != null && enteredHet > 0;
+    final diffAmount = hasDiff ? enteredHarga - enteredHet : 0;
+    final diffPercent = hasDiff
+        ? (((enteredHarga - enteredHet) / enteredHet) * 100).toStringAsFixed(1)
+        : '0';
+
+    return RefreshIndicator(
+      onRefresh: widget.api.refreshAll,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          // Guided 3-step connected header
+          StyledCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                const _StepPill(step: '1', label: 'Komoditas'),
+                Expanded(
+                  child: Container(
+                    height: 2,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    color: AppTheme.primarySoft,
+                  ),
+                ),
+                const _StepPill(step: '2', label: 'Harga'),
+                Expanded(
+                  child: Container(
+                    height: 2,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    color: AppTheme.primarySoft,
+                  ),
+                ),
+                const _StepPill(step: '3', label: 'Tiket'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          StyledCard(
+            padding: const EdgeInsets.all(16),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '1. Pilih Komoditas',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    childAspectRatio: 2.3,
+                    children: _komoditasCatalog.entries.map((entry) {
+                      final active = _selectedKomoditas == entry.key;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          setState(() {
+                            _selectedKomoditas = entry.key;
+                            _hetController.text = entry.value.het.toString();
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: active
+                                ? const LinearGradient(
+                                    colors: [AppTheme.primarySoft, Color(0xFFF0F9FF)],
+                                  )
+                                : null,
+                            color: active ? null : AppTheme.background,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: active ? AppTheme.primary : AppTheme.border,
+                              width: active ? 1.6 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                entry.value.icon,
+                                size: 20,
+                                color: active ? AppTheme.primary : AppTheme.textSecondary,
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      entry.key,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: active
+                                            ? AppTheme.primaryDark
+                                            : AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      'HET ${formatRupiah(entry.value.het)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (active)
+                                const Icon(
+                                  Icons.check_circle,
+                                  size: 15,
+                                  color: AppTheme.primary,
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    '2. Detail Temuan Harga',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _namaController,
+                    decoration: const InputDecoration(labelText: 'Nama Pelapor'),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _wilayahController,
+                    decoration: const InputDecoration(labelText: 'Wilayah / Kabupaten'),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _pasarController,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Pasar / Toko',
+                      hintText: 'Contoh: Pasar Inpres Kalabahi',
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _hargaController,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Harga Pasar (Rp)',
+                            hintText: '18500',
+                          ),
+                          validator: (v) {
+                            final parsed = int.tryParse((v ?? '').trim());
+                            if (parsed == null || parsed < 100) {
+                              return 'Minimal Rp 100';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _hetController,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(labelText: 'HET Acuan (Rp)'),
+                          validator: (v) {
+                            final parsed = int.tryParse((v ?? '').trim());
+                            if (parsed == null || parsed < 100) {
+                              return 'Minimal Rp 100';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (hasDiff) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: diffAmount > 0 ? AppTheme.dangerSoft : AppTheme.successSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        diffAmount > 0
+                            ? 'Selisih: +${formatRupiah(diffAmount)} (+$diffPercent% di atas HET)'
+                            : 'Harga masih sesuai/di bawah HET resmi',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: diffAmount > 0 ? AppTheme.danger : AppTheme.success,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Tag Kondisi Cepat (Opsional):',
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _conditionTags
+                        .map(
+                          (tag) => ActionChip(
+                            label: Text('+ $tag', style: const TextStyle(fontSize: 11)),
+                            onPressed: () => _appendTag(tag),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _keteranganController,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Keterangan Tambahan',
+                      hintText: 'Contoh: Stok beras di pasar menipis karena kapal telat...',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _submitting ? null : _submit,
+                      icon: _submitting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.send_outlined),
+                      label: Text(_submitting ? 'Mengirim...' : 'Kirim Aduan Harga'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Riwayat Tiket Aduan (${aduans.length})',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          ...aduans.map(
+            (aduan) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 11),
+                child: StyledCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppTheme.background,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '#NC-${aduan.id}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primaryDark,
+                              ),
+                            ),
+                          ),
+                          _ReportStatusPill(status: aduan.statusVerifikasi),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${aduan.namaKomoditas} · ${aduan.lokasiPasar}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (HET ${formatRupiah(aduan.hetAcuan)})',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.danger,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Pelapor: ${aduan.namaPelapor} (${aduan.wilayah})',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      if (aduan.keterangan != null && aduan.keterangan!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        const DashedDivider(),
+                        const SizedBox(height: 8),
+                        Text(
+                          aduan.keterangan!,
+                          style: const TextStyle(fontSize: 12, color: AppTheme.textPrimary),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepPill extends StatelessWidget {
+  final String step;
+  final String label;
+
+  const _StepPill({required this.step, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CircleAvatar(
+          radius: 10,
+          backgroundColor: AppTheme.primary,
+          child: Text(
+            step,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.primaryDark,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReportStatusPill extends StatelessWidget {
+  final String status;
+
+  const _ReportStatusPill({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    Color bg = AppTheme.warningSoft;
+    Color fg = AppTheme.warning;
+    if (status == 'Ditindaklanjuti') {
+      bg = AppTheme.successSoft;
+      fg = AppTheme.success;
+    } else if (status == 'Terverifikasi') {
+      bg = AppTheme.primarySoft;
+      fg = AppTheme.primary;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Text(
+        status,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+      ),
+    );
+  }
+}

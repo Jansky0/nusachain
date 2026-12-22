@@ -1,0 +1,11 @@
+{
+    "name": "Komoditas",
+    "alias": "komoditas",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Komoditas\\Providers\\KomoditasServiceProvider"
+    ],
+    "files": []
+}

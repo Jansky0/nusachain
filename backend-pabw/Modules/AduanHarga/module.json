@@ -1,0 +1,11 @@
+{
+    "name": "AduanHarga",
+    "alias": "aduanharga",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AduanHarga\\Providers\\AduanHargaServiceProvider"
+    ],
+    "files": []
+}

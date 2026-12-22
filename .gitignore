@@ -1,0 +1,7 @@
+# Dokumen laporan besar & aset sementara
+laporan_stater/
+proposal_dppb/
+screenshots/
+*.zip
+.DS_Store
+*.log

@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/komoditas",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\Komoditas\\": "app/",
+            "Modules\\Komoditas\\Database\\Factories\\": "database/factories/",
+            "Modules\\Komoditas\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\Komoditas\\Tests\\": "tests/"
+        }
+    }
+}

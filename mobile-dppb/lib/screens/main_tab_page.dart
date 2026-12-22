@@ -1,0 +1,468 @@
+import 'package:flutter/material.dart';
+import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/nusachain_logo.dart';
+import 'beranda_page.dart';
+import 'berita_page.dart';
+import 'harga_page.dart';
+import 'lapor_page.dart';
+import 'logistik_page.dart';
+
+class MainTabPage extends StatefulWidget {
+  final ApiService? apiService;
+
+  const MainTabPage({super.key, this.apiService});
+
+  @override
+  State<MainTabPage> createState() => _MainTabPageState();
+}
+
+class _MainTabPageState extends State<MainTabPage> {
+  late final ApiService _api;
+  int _currentIndex = 0;
+  String _selectedRegion = 'Semua Wilayah';
+
+  // Cross-tab prefill state (Harga -> Lapor)
+  String? _prefillKomoditas;
+  String? _prefillWilayah;
+  int? _prefillHet;
+  int _prefillTick = 0;
+
+  static const List<String> _regions = [
+    'Semua Wilayah',
+    'Kalabahi (Alor)',
+    "Ba'a (Rote Ndao)",
+    'Larantuka (Flores Timur)',
+    'Waingapu (Sumba Timur)',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.apiService ?? ApiService();
+    _api.addListener(_onApiChanged);
+    if (widget.apiService == null) {
+      _api.refreshAll();
+    }
+  }
+
+  @override
+  void dispose() {
+    _api.removeListener(_onApiChanged);
+    if (widget.apiService == null) {
+      _api.dispose();
+    }
+    super.dispose();
+  }
+
+  void _onApiChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _jumpToLaporWithPrefill({
+    required String komoditas,
+    required String wilayah,
+    required int het,
+  }) {
+    setState(() {
+      _prefillKomoditas = komoditas;
+      _prefillWilayah = wilayah;
+      _prefillHet = het;
+      _prefillTick++;
+      _currentIndex = 4;
+    });
+  }
+
+  void _showNotificationsSheet() {
+    final summary = _api.summary;
+    final kritisItems =
+        _api.komoditas.where((k) => k.statusStok == 'Kritis').toList();
+    final recentBerita = _api.beritas.take(2).toList();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.62,
+          minChildSize: 0.4,
+          maxChildSize: 0.88,
+          expand: false,
+          builder: (context, controller) {
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.notifications_active_outlined,
+                              color: AppTheme.primary),
+                          SizedBox(width: 8),
+                          Text(
+                            'Peringatan Dini & Aktivitas',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppTheme.border),
+                Expanded(
+                  child: ListView(
+                    controller: controller,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (summary != null)
+                        _NotificationTile(
+                          icon: Icons.tsunami,
+                          color: AppTheme.warning,
+                          bg: AppTheme.warningSoft,
+                          title: summary.ewsTitle,
+                          subtitle: summary.ewsDescription,
+                          tag: 'EWS BMKG',
+                          onTap: () {
+                            Navigator.pop(context);
+                            setState(() => _currentIndex = 1);
+                          },
+                        ),
+                      ...kritisItems.map(
+                        (item) => _NotificationTile(
+                          icon: Icons.warning_amber_rounded,
+                          color: AppTheme.danger,
+                          bg: AppTheme.dangerSoft,
+                          title:
+                              'Stok Kritis: ${item.namaKomoditas} (${item.wilayah})',
+                          subtitle:
+                              'Harga pasar ${item.hargaPasar} (${item.ketahananHari} hari stok tersisa).',
+                          tag: 'Harga & Stok',
+                          onTap: () {
+                            Navigator.pop(context);
+                            setState(() => _currentIndex = 2);
+                          },
+                        ),
+                      ),
+                      ...recentBerita.map(
+                        (b) => _NotificationTile(
+                          icon: Icons.verified_outlined,
+                          color: AppTheme.success,
+                          bg: AppTheme.successSoft,
+                          title: b.judul,
+                          subtitle: '${b.kategori} · ${b.wilayah}',
+                          tag: 'Hasil Laporan',
+                          onTap: () {
+                            Navigator.pop(context);
+                            setState(() => _currentIndex = 3);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showServerSettings() {
+    final controller = TextEditingController(text: _api.baseUrl);
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Alamat API Server'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Base URL Laravel (/api/v1)',
+            hintText: 'http://127.0.0.1:8000/api/v1',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              _api.updateBaseUrl(controller.text);
+              Navigator.pop(context);
+            },
+            child: const Text('Simpan & Muat Ulang'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final titles = [
+      'NusaChain',
+      'Jadwal & Status Kapal',
+      'Pantau Harga & HET',
+      'Berita & Tindak Lanjut',
+      'Lapor Lonjakan Harga',
+    ];
+
+    final unreadCount = 1 +
+        _api.komoditas.where((k) => k.statusStok == 'Kritis').length;
+
+    final pages = [
+      BerandaPage(
+        api: _api,
+        selectedRegion: _selectedRegion,
+        regions: _regions,
+        onRegionChanged: (region) => setState(() => _selectedRegion = region),
+        onNavigateTab: (index) => setState(() => _currentIndex = index),
+      ),
+      LogistikPage(
+        api: _api,
+        selectedRegion: _selectedRegion,
+      ),
+      HargaPage(
+        api: _api,
+        selectedRegion: _selectedRegion,
+        onReportPrice: _jumpToLaporWithPrefill,
+      ),
+      BeritaPage(
+        api: _api,
+        selectedRegion: _selectedRegion,
+      ),
+      LaporPage(
+        api: _api,
+        selectedRegion: _selectedRegion,
+        prefillKomoditas: _prefillKomoditas,
+        prefillWilayah: _prefillWilayah,
+        prefillHet: _prefillHet,
+        prefillTick: _prefillTick,
+        onGoHome: () => setState(() => _currentIndex = 0),
+      ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const NusaChainLogo(size: 32, showShadow: false),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    titles[_currentIndex],
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    _selectedRegion,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: _api.isOffline ? AppTheme.warningSoft : AppTheme.successSoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _api.isOffline ? AppTheme.warning : AppTheme.success,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  _api.isOffline ? 'Offline' : 'Live',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _api.isOffline ? AppTheme.warning : AppTheme.success,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Notifikasi & Peringatan Dini',
+            onPressed: _showNotificationsSheet,
+            icon: Badge(
+              label: Text('$unreadCount'),
+              isLabelVisible: unreadCount > 0,
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Pengaturan Server API',
+            onPressed: _showServerSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTheme.border),
+        ),
+      ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: pages,
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          border: const Border(top: BorderSide(color: AppTheme.border)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, -3),
+            ),
+          ],
+        ),
+        child: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (index) => setState(() => _currentIndex = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home, color: AppTheme.primary),
+              label: 'Beranda',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.directions_boat_outlined),
+              selectedIcon: Icon(Icons.directions_boat, color: AppTheme.primary),
+              label: 'Kapal',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.price_check_outlined),
+              selectedIcon: Icon(Icons.price_check, color: AppTheme.primary),
+              label: 'Harga',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.newspaper_outlined),
+              selectedIcon: Icon(Icons.newspaper, color: AppTheme.primary),
+              label: 'Berita',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.campaign_outlined),
+              selectedIcon: Icon(Icons.campaign, color: AppTheme.primary),
+              label: 'Lapor',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color bg;
+  final String title;
+  final String subtitle;
+  final String tag;
+  final VoidCallback onTap;
+
+  const _NotificationTile({
+    required this.icon,
+    required this.color,
+    required this.bg,
+    required this.title,
+    required this.subtitle,
+    required this.tag,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: AppTheme.elevatedCardDecoration,
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+                  child: Icon(icon, color: color, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        tag,
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
