@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { KAWASAN_VALUES } from "../utils/indonesiaRegions";
+import { ArrowLeftIcon, InboxAlertIcon } from "../components/Icons";
 
 const ACCEPTED_FILES = ".jpg,.jpeg,.png,.webp,.pdf";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -188,24 +189,36 @@ export default function AduanFormPage() {
   ];
 
   return (
-    <section className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-lg p-6">
-      <div className="mb-5 pb-4 border-b border-slate-200">
+    <section className="max-w-2xl mx-auto nc-card overflow-hidden">
+      <div className="nc-card-header px-6 py-4">
         <Link
           to={isEdit ? `/aduan/${id}` : "/aduan"}
-          className="text-xs font-medium text-slate-500 hover:text-slate-900"
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
         >
-          &larr; Kembali
+          <ArrowLeftIcon className="w-3.5 h-3.5" />
+          Kembali
         </Link>
-        <h1 className="mt-2 text-lg font-semibold text-slate-900">
-          {isEdit ? "Edit Aduan Harga" : "Input Temuan Harga"}
-        </h1>
+        <div className="mt-2.5 flex items-center gap-3">
+          <span className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70 inline-flex items-center justify-center shrink-0">
+            <InboxAlertIcon className="w-4.5 h-4.5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900">
+              {isEdit ? "Edit Aduan Harga" : "Input Temuan Harga"}
+            </h1>
+            <p className="text-xs text-slate-500">
+              Catat laporan harga pasar beserta bukti foto atau nota lapangan.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {error && (
-        <div className="p-3 mb-4 text-xs text-red-700 rounded-md bg-red-50 border border-red-200">
-          {error}
-        </div>
-      )}
+      <div className="p-6">
+        {error && (
+          <div className="p-3 mb-4 text-xs text-red-700 rounded-lg bg-red-50 border border-red-200">
+            {error}
+          </div>
+        )}
 
       <form onSubmit={handleSubmit} className="grid sm:grid-cols-2 gap-4">
         <div>
@@ -216,7 +229,7 @@ export default function AduanFormPage() {
             name="nama_pelapor"
             value={form.nama_pelapor}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -228,7 +241,7 @@ export default function AduanFormPage() {
             name="kawasan"
             value={form.kawasan}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           >
             {KAWASAN_VALUES.map((k) => (
               <option key={k} value={k}>
@@ -246,7 +259,7 @@ export default function AduanFormPage() {
             value={form.provinsi}
             onChange={handleChange}
             placeholder="Kepulauan Riau / NTT / Maluku"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <div>
@@ -258,7 +271,7 @@ export default function AduanFormPage() {
             value={form.wilayah}
             onChange={handleChange}
             placeholder="Ranai (Natuna) / Kalabahi (Alor)"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -271,7 +284,7 @@ export default function AduanFormPage() {
             value={form.lokasi_pasar}
             onChange={handleChange}
             placeholder="Pasar Inpres Lipa Kalabahi"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -285,7 +298,7 @@ export default function AduanFormPage() {
             value={form.nama_komoditas}
             onChange={handleChange}
             placeholder="Beras Medium"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
           <datalist id="komoditas-list">
@@ -304,7 +317,7 @@ export default function AduanFormPage() {
             name="harga_dilaporkan"
             value={form.harga_dilaporkan}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
             required
           />
         </div>
@@ -318,7 +331,7 @@ export default function AduanFormPage() {
             name="het_acuan"
             value={form.het_acuan}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
             required
           />
         </div>
@@ -331,7 +344,7 @@ export default function AduanFormPage() {
             name="keterangan"
             value={form.keterangan}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <div>
@@ -342,7 +355,7 @@ export default function AduanFormPage() {
             name="status_verifikasi"
             value={form.status_verifikasi}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           >
             {STATUS_LIST.map((s) => (
               <option key={s} value={s}>
@@ -359,7 +372,7 @@ export default function AduanFormPage() {
             name="catatan_disposisi"
             value={form.catatan_disposisi}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <div className="sm:col-span-2">
@@ -391,22 +404,23 @@ export default function AduanFormPage() {
           )}
         </div>
 
-        <div className="sm:col-span-2 pt-2 flex justify-end gap-2">
+        <div className="sm:col-span-2 pt-3 border-t border-slate-200 flex justify-end gap-2">
           <Link
             to={isEdit ? `/aduan/${id}` : "/aduan"}
-            className="px-3.5 py-2 rounded-md border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50"
+            className="nc-btn-secondary px-4 py-2 text-sm"
           >
             Batal
           </Link>
           <button
             type="submit"
             disabled={submitting}
-            className="px-4 py-2 rounded-md bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
+            className="nc-btn-primary px-5 py-2 text-sm"
           >
             {submitting ? "Menyimpan..." : "Simpan"}
           </button>
         </div>
       </form>
+      </div>
     </section>
   );
 }

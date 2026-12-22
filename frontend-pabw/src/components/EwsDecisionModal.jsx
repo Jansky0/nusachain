@@ -2,6 +2,7 @@ import { useState } from "react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { KAWASAN_VALUES } from "../utils/indonesiaRegions";
+import { PrinterIcon, ShieldAlertIcon } from "./Icons";
 
 const TODAY_TEXT = new Date().toLocaleDateString("id-ID", {
   day: "numeric",
@@ -87,23 +88,28 @@ export default function EwsDecisionModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[1000] bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto print-only-modal">
-      <div className="w-full max-w-xl bg-white rounded-lg border border-slate-200 shadow-lg overflow-hidden print-sheet my-8">
-        <div className="px-5 py-4 border-b border-slate-200 flex justify-between items-center no-print">
-          <div>
-            <h2 className="font-semibold text-base text-slate-900">
-              {previewMode
-                ? "Berita Acara Keputusan Intervensi Pasar"
-                : "Keputusan Peringatan Krisis (EWS)"}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Catat instruksi operasi pasar atau penundaan peringatan.
-            </p>
+    <div className="fixed inset-0 z-[1000] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto print-only-modal">
+      <div className="w-full max-w-xl nc-card overflow-hidden print-sheet my-8">
+        <div className="nc-card-header px-5 py-4 flex justify-between items-center no-print">
+          <div className="flex items-center gap-3">
+            <span className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-200/70 inline-flex items-center justify-center shrink-0">
+              <ShieldAlertIcon className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="font-semibold text-base text-slate-900">
+                {previewMode
+                  ? "Berita Acara Keputusan Intervensi Pasar"
+                  : "Keputusan Peringatan Krisis (EWS)"}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Catat instruksi operasi pasar atau penundaan peringatan.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-2 py-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            className="px-2 py-1 rounded-md text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 transition-colors cursor-pointer"
             aria-label="Tutup"
           >
             ✕
@@ -177,15 +183,16 @@ export default function EwsDecisionModal({
               <button
                 type="button"
                 onClick={() => setPreviewMode(false)}
-                className="px-3.5 py-2 rounded-md border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer"
+                className="nc-btn-secondary px-3.5 py-2 text-sm"
               >
                 Kembali
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2 rounded-md bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium cursor-pointer"
+                className="nc-btn-primary px-4 py-2 text-sm"
               >
+                <PrinterIcon className="w-4 h-4" />
                 Cetak / PDF
               </button>
               <button
@@ -194,7 +201,7 @@ export default function EwsDecisionModal({
                   setPreviewMode(false);
                   onClose();
                 }}
-                className="px-3.5 py-2 rounded-md bg-slate-900 text-white text-sm font-medium cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors cursor-pointer"
               >
                 Selesai
               </button>
@@ -217,7 +224,7 @@ export default function EwsDecisionModal({
                   name="tindakan"
                   value={form.tindakan}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                 >
                   <option value="Operasi Pasar Murah">Operasi Pasar Murah</option>
                   <option value="Tunda Peringatan">Tunda Peringatan</option>
@@ -231,7 +238,7 @@ export default function EwsDecisionModal({
                   name="level_krisis"
                   value={form.level_krisis}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                   required
                 />
               </div>
@@ -243,7 +250,7 @@ export default function EwsDecisionModal({
                   name="kawasan"
                   value={form.kawasan}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                 >
                   {KAWASAN_VALUES.map((k) => (
                     <option key={k} value={k}>
@@ -261,7 +268,7 @@ export default function EwsDecisionModal({
                   value={form.provinsi}
                   onChange={handleChange}
                   placeholder="Kepulauan Riau / NTT / Maluku"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                 />
               </div>
               <div>
@@ -273,7 +280,7 @@ export default function EwsDecisionModal({
                   value={form.wilayah}
                   onChange={handleChange}
                   placeholder="Ranai (Natuna) / Kalabahi (Alor)"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                   required
                 />
               </div>
@@ -285,7 +292,7 @@ export default function EwsDecisionModal({
                   name="komoditas_fokus"
                   value={form.komoditas_fokus}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                   required
                 />
               </div>
@@ -317,7 +324,7 @@ export default function EwsDecisionModal({
                   name="lokasi_intervensi"
                   value={form.lokasi_intervensi}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -329,7 +336,7 @@ export default function EwsDecisionModal({
                   name="catatan_keputusan"
                   value={form.catatan_keputusan}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className="nc-input w-full px-3 py-2"
                   required
                 />
               </div>
@@ -369,14 +376,14 @@ export default function EwsDecisionModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-md border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer"
+                  className="nc-btn-secondary px-3.5 py-2 text-sm"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-md bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
+                  className="nc-btn-primary px-4 py-2 text-sm"
                 >
                   {submitting ? "Menyimpan..." : "Simpan Keputusan"}
                 </button>

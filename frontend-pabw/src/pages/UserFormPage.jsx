@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { WILAYAH_KERJA_OPTIONS } from "../utils/indonesiaRegions";
+import { ArrowLeftIcon, UsersIcon } from "../components/Icons";
 
 export default function UserFormPage() {
   const { id } = useParams();
@@ -101,24 +102,36 @@ export default function UserFormPage() {
   }
 
   return (
-    <section className="max-w-lg mx-auto bg-white border border-slate-200 rounded-lg p-6">
-      <div className="mb-5 pb-4 border-b border-slate-200">
+    <section className="max-w-lg mx-auto nc-card overflow-hidden">
+      <div className="nc-card-header px-6 py-4">
         <Link
           to="/petugas"
-          className="text-xs font-medium text-slate-500 hover:text-slate-900"
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
         >
-          &larr; Kembali ke Petugas
+          <ArrowLeftIcon className="w-3.5 h-3.5" />
+          Kembali ke Petugas
         </Link>
-        <h1 className="mt-2 text-lg font-semibold text-slate-900">
-          {isEdit ? "Edit Akun Petugas" : "Tambah Akun Petugas"}
-        </h1>
+        <div className="mt-2.5 flex items-center gap-3">
+          <span className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center justify-center shrink-0">
+            <UsersIcon className="w-4.5 h-4.5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900">
+              {isEdit ? "Edit Akun Petugas" : "Tambah Akun Petugas"}
+            </h1>
+            <p className="text-xs text-slate-500">
+              Atur identitas NIP, instansi, wilayah penugasan, dan hak akses peran.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {error && (
-        <div className="p-3 mb-4 text-xs text-red-700 rounded-md bg-red-50 border border-red-200">
-          {error}
-        </div>
-      )}
+      <div className="p-6">
+        {error && (
+          <div className="p-3 mb-4 text-xs text-red-700 rounded-lg bg-red-50 border border-red-200">
+            {error}
+          </div>
+        )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -130,7 +143,7 @@ export default function UserFormPage() {
             value={form.nip}
             onChange={handleChange}
             placeholder="199411022019021007"
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
           />
         </div>
         <div>
@@ -141,7 +154,7 @@ export default function UserFormPage() {
             name="name"
             value={form.name}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -154,7 +167,7 @@ export default function UserFormPage() {
             name="email"
             value={form.email}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -167,7 +180,7 @@ export default function UserFormPage() {
             value={form.instansi}
             onChange={handleChange}
             placeholder="Perum BULOG / Dinas Perdagangan"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <div>
@@ -179,7 +192,7 @@ export default function UserFormPage() {
             list="wilayah-kerja-list"
             value={form.wilayah_kerja}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
           <datalist id="wilayah-kerja-list">
             {WILAYAH_KERJA_OPTIONS.map((w) => (
@@ -195,7 +208,7 @@ export default function UserFormPage() {
             name="role"
             value={form.role}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           >
             <option value="logistik">Logistik</option>
             <option value="disperindag">Disperindag</option>
@@ -216,7 +229,7 @@ export default function UserFormPage() {
             minLength={isEdit ? undefined : 8}
             required={!isEdit}
             placeholder="••••••••"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <label className="flex items-center gap-2 text-xs text-slate-700">
@@ -229,22 +242,20 @@ export default function UserFormPage() {
           Akun aktif
         </label>
 
-        <div className="pt-2 flex justify-end gap-2">
-          <Link
-            to="/petugas"
-            className="px-3.5 py-2 rounded-md border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50"
-          >
+        <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <Link to="/petugas" className="nc-btn-secondary px-4 py-2 text-sm">
             Batal
           </Link>
           <button
             type="submit"
             disabled={submitting}
-            className="px-4 py-2 rounded-md bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
+            className="nc-btn-primary px-5 py-2 text-sm"
           >
             {submitting ? "Menyimpan..." : "Simpan"}
           </button>
         </div>
       </form>
+      </div>
     </section>
   );
 }

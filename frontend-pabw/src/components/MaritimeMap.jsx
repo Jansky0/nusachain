@@ -7,6 +7,7 @@ import {
   REGION_VIEWPORTS,
   resolvePortCoords,
 } from "../utils/indonesiaRegions";
+import { AnchorIcon, EditIcon, LayersIcon, RefreshIcon } from "./Icons";
 
 const BASEMAPS = {
   osm: {
@@ -380,32 +381,45 @@ export default function MaritimeMap({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">
-            Peta Sebaran Armada Tol Laut &amp; Cuaca ({activeViewport.label})
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Peta interaktif Leaflet mencakup koridor Barat, Tengah, dan Timur Indonesia.
-          </p>
+    <div className="nc-card overflow-hidden flex flex-col">
+      <div className="nc-card-header px-4 py-3.5 flex flex-wrap justify-between items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-200/70 inline-flex items-center justify-center shrink-0">
+            <AnchorIcon className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Peta Sebaran Armada &amp; Cuaca ({activeViewport.label})
+              </h2>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200 tabular-nums">
+                {kapals.length} kapal
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Peta interaktif Leaflet mencakup koridor Barat, Tengah, dan Timur Indonesia.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={basemap}
-            onChange={(e) => setBasemap(e.target.value)}
-            aria-label="Pilih gaya peta"
-            className="px-2 py-1 rounded-md border border-slate-200 bg-white text-xs text-slate-700"
-          >
-            {Object.entries(BASEMAPS).map(([key, cfg]) => (
-              <option key={key} value={key}>
-                {cfg.label}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <LayersIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              value={basemap}
+              onChange={(e) => setBasemap(e.target.value)}
+              aria-label="Pilih gaya peta"
+              className="nc-select pl-7 pr-2.5 py-1.5 text-xs text-slate-700"
+            >
+              {Object.entries(BASEMAPS).map(([key, cfg]) => (
+                <option key={key} value={key}>
+                  {cfg.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <div className="inline-flex bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
+          <div className="inline-flex bg-slate-200/70 p-0.5 rounded-lg border border-slate-200 text-xs">
             {[
               { id: "all", label: "Semua" },
               { id: "ais", label: "Jalur" },
@@ -415,7 +429,7 @@ export default function MaritimeMap({
                 key={tab.id}
                 type="button"
                 onClick={() => setLayerMode(tab.id)}
-                className={`px-2 py-1 rounded font-medium transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                   layerMode === tab.id
                     ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -429,8 +443,9 @@ export default function MaritimeMap({
           <button
             type="button"
             onClick={handleResetView}
-            className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+            className="nc-btn-secondary px-2.5 py-1.5 text-xs"
           >
+            <RefreshIcon className="w-3.5 h-3.5" />
             Reset tampilan
           </button>
         </div>
@@ -440,7 +455,7 @@ export default function MaritimeMap({
         <div ref={mapContainerRef} className="h-full w-full z-0" />
 
         {/* Compact legible legend */}
-        <div className="hidden sm:flex absolute top-3 right-3 z-[400] items-center gap-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-300 shadow-xs text-xs text-slate-700">
+        <div className="hidden sm:flex absolute top-3 right-3 z-[400] items-center gap-3 px-3 py-1.5 rounded-lg bg-white/95 border border-slate-200 shadow-sm text-xs text-slate-700">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />
             Berlayar
@@ -465,7 +480,7 @@ export default function MaritimeMap({
 
         {/* Selected vessel overlay panel */}
         {selectedVessel && !panelDismissed && (
-          <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[340px] z-[400] rounded-lg bg-white/95 border border-slate-300 shadow-md text-slate-900 p-3.5 text-xs">
+          <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[348px] z-[400] rounded-xl bg-white/95 border border-slate-200 shadow-lg text-slate-900 p-4 text-xs">
             <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-200">
               <div>
                 <div className="font-semibold text-sm text-slate-900 leading-tight">
@@ -538,9 +553,9 @@ export default function MaritimeMap({
                   <span>{selectedVessel.status_pelayaran}</span>
                   <span>{selectedVessel.persentase_progres}%</span>
                 </div>
-                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className="h-1.5 rounded-full transition-all"
+                    className="h-2 rounded-full transition-[width] duration-300"
                     style={{
                       width: `${selectedVessel.persentase_progres}%`,
                       background: getVesselColor(selectedVessel.status_pelayaran),
@@ -551,8 +566,9 @@ export default function MaritimeMap({
               {canEditLogistik && (
                 <Link
                   to={`/armada/${selectedVessel.id}/edit`}
-                  className="px-2.5 py-1 rounded-md bg-primary-700 hover:bg-primary-800 text-white font-medium shrink-0 transition-colors"
+                  className="nc-btn-primary px-2.5 py-1.5 text-xs shrink-0"
                 >
+                  <EditIcon className="w-3 h-3" />
                   Ubah
                 </Link>
               )}
@@ -562,7 +578,7 @@ export default function MaritimeMap({
       </div>
 
       {/* Quick vessel switcher chips */}
-      <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-1.5">
+      <div className="px-4 py-3 bg-slate-50/90 border-t border-slate-200 flex flex-wrap gap-1.5">
         {kapals.length === 0 ? (
           <span className="text-xs text-slate-500">
             Tidak ada armada aktif di wilayah ini.

@@ -87,3 +87,40 @@ export function roleLabel(role) {
   if (role === "logistik") return "Logistik";
   return role || "-";
 }
+
+export function getInitials(name) {
+  if (!name) return "?";
+  const cleaned = String(name)
+    .replace(/^(drs\.?|dr\.?|ir\.?|ibu|bpk\.?|bapak|h\.?|hj\.?)\s+/i, "")
+    .replace(/,\s*.*$/, "")
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+export function statusDotColor(status) {
+  if (
+    status === "Kritis" ||
+    status === "Tertunda Cuaca" ||
+    status === "Nonaktif"
+  ) {
+    return "bg-red-500";
+  }
+  if (status === "Waspada" || status === "Menunggu Verifikasi") {
+    return "bg-amber-500";
+  }
+  if (
+    status === "Aman" ||
+    status === "Bersandar" ||
+    status === "Ditindaklanjuti" ||
+    status === "Aktif"
+  ) {
+    return "bg-emerald-500";
+  }
+  if (status === "Berlayar" || status === "Terverifikasi") {
+    return "bg-sky-500";
+  }
+  return "bg-slate-400";
+}

@@ -6,6 +6,7 @@ import {
   KAWASAN_VALUES,
   ZONA_HET_OPTIONS,
 } from "../utils/indonesiaRegions";
+import { ArrowLeftIcon, TagIcon } from "../components/Icons";
 
 const INITIAL_FORM = {
   nama_komoditas: "",
@@ -119,24 +120,36 @@ export default function KomoditasFormPage() {
   }
 
   return (
-    <section className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-lg p-6">
-      <div className="mb-5 pb-4 border-b border-slate-200">
+    <section className="max-w-2xl mx-auto nc-card overflow-hidden">
+      <div className="nc-card-header px-6 py-4">
         <Link
           to="/komoditas"
-          className="text-xs font-medium text-slate-500 hover:text-slate-900"
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
         >
-          &larr; Kembali ke Komoditas &amp; Berita
+          <ArrowLeftIcon className="w-3.5 h-3.5" />
+          Kembali ke Komoditas &amp; Berita
         </Link>
-        <h1 className="mt-2 text-lg font-semibold text-slate-900">
-          {isEdit ? "Edit Komoditas & HET" : "Tambah Komoditas & HET"}
-        </h1>
+        <div className="mt-2.5 flex items-center gap-3">
+          <span className="w-9 h-9 rounded-lg bg-primary-50 text-primary-700 border border-primary-200/70 inline-flex items-center justify-center shrink-0">
+            <TagIcon className="w-4.5 h-4.5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900">
+              {isEdit ? "Edit Komoditas & HET" : "Tambah Komoditas & HET"}
+            </h1>
+            <p className="text-xs text-slate-500">
+              Tetapkan acuan HET Bapanas sesuai zona provinsi dan kapasitas gudang penyangga.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {error && (
-        <div className="p-3 mb-4 text-xs text-red-700 rounded-md bg-red-50 border border-red-200">
-          {error}
-        </div>
-      )}
+      <div className="p-6">
+        {error && (
+          <div className="p-3 mb-4 text-xs text-red-700 rounded-lg bg-red-50 border border-red-200">
+            {error}
+          </div>
+        )}
 
       <form onSubmit={handleSubmit} className="grid sm:grid-cols-2 gap-4">
         <div className="sm:col-span-2">
@@ -147,7 +160,7 @@ export default function KomoditasFormPage() {
             name="nama_komoditas"
             value={form.nama_komoditas}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -159,7 +172,7 @@ export default function KomoditasFormPage() {
             name="satuan"
             value={form.satuan}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -171,7 +184,7 @@ export default function KomoditasFormPage() {
             name="kawasan"
             value={form.kawasan}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           >
             {KAWASAN_VALUES.map((k) => (
               <option key={k} value={k}>
@@ -189,7 +202,7 @@ export default function KomoditasFormPage() {
             value={form.provinsi}
             onChange={handleChange}
             placeholder="Kepulauan Riau / NTT / Maluku / Papua"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -202,7 +215,7 @@ export default function KomoditasFormPage() {
             value={form.wilayah}
             onChange={handleChange}
             placeholder="Ranai (Natuna) / Saumlaki (Kep. Tanimbar)"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
             required
           />
         </div>
@@ -214,7 +227,7 @@ export default function KomoditasFormPage() {
             name="zona_het"
             value={form.zona_het}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           >
             {ZONA_HET_OPTIONS.map((z) => (
               <option key={z.value} value={z.value}>
@@ -240,7 +253,7 @@ export default function KomoditasFormPage() {
             name="nomor_sk_bapanas"
             value={form.nomor_sk_bapanas}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <div>
@@ -253,7 +266,7 @@ export default function KomoditasFormPage() {
             name="het_resmi"
             value={form.het_resmi}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
             required
           />
         </div>
@@ -267,7 +280,7 @@ export default function KomoditasFormPage() {
             name="harga_pasar"
             value={form.harga_pasar}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
             required
           />
         </div>
@@ -280,7 +293,7 @@ export default function KomoditasFormPage() {
             value={form.nama_gudang}
             onChange={handleChange}
             placeholder="Gudang Bulog Kancab Kalabahi"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2"
           />
         </div>
         <div>
@@ -294,7 +307,7 @@ export default function KomoditasFormPage() {
             name="stok_ton"
             value={form.stok_ton}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
             required
           />
         </div>
@@ -309,7 +322,7 @@ export default function KomoditasFormPage() {
             name="kapasitas_gudang_ton"
             value={form.kapasitas_gudang_ton}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
           />
         </div>
         <div className="sm:col-span-2">
@@ -323,26 +336,24 @@ export default function KomoditasFormPage() {
             name="konsumsi_harian_ton"
             value={form.konsumsi_harian_ton}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            className="nc-input w-full px-3 py-2 tabular-nums"
           />
         </div>
 
-        <div className="sm:col-span-2 pt-2 flex justify-end gap-2">
-          <Link
-            to="/komoditas"
-            className="px-3.5 py-2 rounded-md border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50"
-          >
+        <div className="sm:col-span-2 pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <Link to="/komoditas" className="nc-btn-secondary px-4 py-2 text-sm">
             Batal
           </Link>
           <button
             type="submit"
             disabled={submitting}
-            className="px-4 py-2 rounded-md bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
+            className="nc-btn-primary px-5 py-2 text-sm"
           >
             {submitting ? "Menyimpan..." : "Simpan"}
           </button>
         </div>
       </form>
+      </div>
     </section>
   );
 }

@@ -15,6 +15,7 @@ import UsersPage from "./pages/UsersPage";
 import UserFormPage from "./pages/UserFormPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import { useAuth } from "./auth/AuthContext";
+import { AnchorIcon } from "./components/Icons";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -22,7 +23,7 @@ export default function App() {
   const { token } = useAuth();
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[#eef2f6] text-slate-900">
       <Navbar />
       <main
         className={
@@ -70,10 +71,13 @@ export default function App() {
       </main>
 
       {token && (
-        <footer className="border-t border-slate-200 bg-white py-3 px-4 sm:px-6 no-print">
+        <footer className="border-t border-slate-200 bg-white py-3.5 px-4 sm:px-6 no-print">
           <div className="max-w-screen-2xl mx-auto flex flex-wrap justify-between items-center gap-2 text-xs text-slate-500">
-            <span>&copy; {CURRENT_YEAR} NusaChain</span>
-            <span>Sistem Pemantauan Logistik Maritim &amp; Harga Pangan 3T</span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+              <AnchorIcon className="w-3.5 h-3.5 text-primary-700" />
+              &copy; {CURRENT_YEAR} NusaChain
+            </span>
+            <span>Sistem Pemantauan Logistik Maritim &amp; Harga Pangan 3T Indonesia</span>
           </div>
         </footer>
       )}
