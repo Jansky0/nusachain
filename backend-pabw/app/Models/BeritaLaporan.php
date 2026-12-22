@@ -11,6 +11,7 @@ class BeritaLaporan extends Model
     protected $fillable = [
         'judul',
         'kategori',
+        'kawasan',
         'wilayah',
         'ringkasan',
         'isi_lengkap',

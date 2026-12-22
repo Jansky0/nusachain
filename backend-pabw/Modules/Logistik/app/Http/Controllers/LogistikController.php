@@ -15,6 +15,7 @@ class LogistikController extends Controller
     {
         $search = $request->string('search')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
+        $kawasan = $request->string('kawasan')->trim()->toString();
 
         $kapals = KapalLogistik::query()
             ->with('updater:id,name,role')
@@ -22,13 +23,17 @@ class LogistikController extends Controller
                 $query->where(function (Builder $q) use ($search) {
                     $q->where('kode_kapal', 'like', "%{$search}%")
                         ->orWhere('mmsi', 'like', "%{$search}%")
+                        ->orWhere('kawasan', 'like', "%{$search}%")
                         ->orWhere('nama_kapal', 'like', "%{$search}%")
+                        ->orWhere('koridor_trayek', 'like', "%{$search}%")
                         ->orWhere('rute_asal', 'like', "%{$search}%")
                         ->orWhere('rute_tujuan', 'like', "%{$search}%")
+                        ->orWhere('lokasi_perairan', 'like', "%{$search}%")
                         ->orWhere('muatan_utama', 'like', "%{$search}%");
                 });
             })
             ->when($status !== '', fn (Builder $query) => $query->where('status_pelayaran', $status))
+            ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
             ->orderBy('eta_tiba')
             ->get();
 
@@ -43,6 +48,7 @@ class LogistikController extends Controller
     public function store(LogistikRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $data['kawasan'] = $data['kawasan'] ?? 'Kawasan Tengah';
         $data['updated_by'] = $request->user()?->id;
         $data['kecepatan_knot'] = $data['kecepatan_knot'] ?? 10.0;
         $data['haluan_derajat'] = $data['haluan_derajat'] ?? 45;
@@ -56,6 +62,7 @@ class LogistikController extends Controller
     {
         $kapal = $this->findKapal($id);
         $data = $request->validated();
+        $data['kawasan'] = $data['kawasan'] ?? 'Kawasan Tengah';
         $data['updated_by'] = $request->user()?->id;
 
         $kapal->update($data);

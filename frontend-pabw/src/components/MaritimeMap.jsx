@@ -2,30 +2,62 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
 import { formatCoord, formatDate } from "../utils/format";
+import {
+  INDONESIA_PORTS,
+  REGION_VIEWPORTS,
+  resolvePortCoords,
+} from "../utils/indonesiaRegions";
 
-const PORTS = {
-  "Tenau (Kupang)": [-10.193, 123.532],
-  "Wini (TTU)": [-9.18, 124.492],
-  "Kalabahi (Alor)": [-8.221, 124.539],
-  "Ba'a (Rote Ndao)": [-10.728, 123.041],
-  "Waingapu (Sumba Timur)": [-9.647, 120.264],
-  "Larantuka (Flores Timur)": [-8.344, 122.981],
-  "Tanjung Perak (Surabaya)": [-8.55, 118.95],
-  "Labuan Bajo": [-8.496, 119.888],
+const BASEMAPS = {
+  osm: {
+    label: "OSM Standar",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    options: {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 18,
+    },
+  },
+  voyager: {
+    label: "CARTO Voyager",
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    options: {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      subdomains: "abcd",
+      maxZoom: 18,
+    },
+  },
+  satellite: {
+    label: "Satelit Esri",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    options: {
+      attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+      maxZoom: 17,
+    },
+  },
+  dark: {
+    label: "Gelap",
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    options: {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      subdomains: "abcd",
+      maxZoom: 18,
+    },
+  },
 };
 
-const SELAT_PANTAR_CENTER = [-8.52, 124.2];
-
 function getVesselColor(status) {
-  if (status === "Tertunda Cuaca") return "#ef4444";
-  if (status === "Bersandar") return "#10b981";
-  return "#38bdf8";
+  if (status === "Tertunda Cuaca") return "#dc2626";
+  if (status === "Bersandar") return "#059669";
+  return "#0284c7";
 }
 
 function getVesselRouteCoords(kapal) {
-  const origin = PORTS[kapal.rute_asal];
-  const transit = kapal.pelabuhan_transit ? PORTS[kapal.pelabuhan_transit] : null;
-  const dest = PORTS[kapal.rute_tujuan];
+  const origin = resolvePortCoords(kapal.rute_asal);
+  const transit = kapal.pelabuhan_transit
+    ? resolvePortCoords(kapal.pelabuhan_transit)
+    : null;
+  const dest = resolvePortCoords(kapal.rute_tujuan);
   const pos =
     kapal.latitude != null && kapal.longitude != null
       ? [Number(kapal.latitude), Number(kapal.longitude)]
@@ -34,15 +66,24 @@ function getVesselRouteCoords(kapal) {
   return { origin, transit, dest, pos };
 }
 
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 export default function MaritimeMap({
   kapals = [],
+  kawasan = "",
   selectedVesselId = null,
   onSelectVessel,
-  maxGelombang = 0,
   canEditLogistik = false,
 }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const layersRef = useRef({
     ports: null,
     routes: null,
@@ -51,39 +92,35 @@ export default function MaritimeMap({
   });
 
   const [layerMode, setLayerMode] = useState("all");
+  const [basemap, setBasemap] = useState("osm");
+  const [panelDismissed, setPanelDismissed] = useState(false);
 
   const selectedVessel = useMemo(() => {
-    if (!kapals.length) return null;
-    if (selectedVesselId != null) {
-      const found = kapals.find((k) => Number(k.id) === Number(selectedVesselId));
-      if (found) return found;
-    }
+    if (!kapals.length || selectedVesselId == null) return null;
     return (
-      kapals.find((k) => k.status_pelayaran === "Tertunda Cuaca") || kapals[0]
+      kapals.find((k) => Number(k.id) === Number(selectedVesselId)) || null
     );
   }, [kapals, selectedVesselId]);
 
+  const activeViewport = REGION_VIEWPORTS[kawasan] || REGION_VIEWPORTS[""];
+
+  // Initialize Leaflet map once
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
     const map = L.map(mapContainerRef.current, {
-      center: [-9.22, 122.95],
-      zoom: 7,
-      minZoom: 5,
-      maxZoom: 12,
+      center: [-2.5, 118.0],
+      zoom: 5,
+      minZoom: 4,
+      maxZoom: 14,
       zoomControl: false,
     });
 
-    L.control.zoom({ position: "topright" }).addTo(map);
+    L.control.zoom({ position: "topleft" }).addTo(map);
+    L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
 
-    L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        subdomains: "abcd",
-        maxZoom: 18,
-      },
-    ).addTo(map);
+    const cfg = BASEMAPS.osm;
+    tileLayerRef.current = L.tileLayer(cfg.url, cfg.options).addTo(map);
 
     layersRef.current = {
       ports: L.layerGroup().addTo(map),
@@ -92,14 +129,45 @@ export default function MaritimeMap({
       vessels: L.layerGroup().addTo(map),
     };
 
+    map.fitBounds(REGION_VIEWPORTS[""].bounds, {
+      padding: [24, 24],
+      maxZoom: 5,
+    });
+
     mapRef.current = map;
 
     return () => {
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
     };
   }, []);
 
+  // Switch tile basemap cleanly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const cfg = BASEMAPS[basemap] || BASEMAPS.osm;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    tileLayerRef.current = L.tileLayer(cfg.url, cfg.options).addTo(map);
+    tileLayerRef.current.bringToBack();
+  }, [basemap]);
+
+  // Reframe map whenever active kawasan changes (unless a specific vessel is selected)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || selectedVesselId != null) return;
+    map.fitBounds(activeViewport.bounds, {
+      padding: [24, 24],
+      maxZoom: kawasan ? 7 : 5,
+      animate: true,
+    });
+  }, [activeViewport, kawasan, selectedVesselId]);
+
+  // Draw ports, dynamic BMKG wave hazards, routes, and AIS vessel markers
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -113,55 +181,93 @@ export default function MaritimeMap({
     const showAis = layerMode === "all" || layerMode === "ais";
     const showWeather = layerMode === "all" || layerMode === "weather";
 
-    Object.entries(PORTS).forEach(([portName, coords]) => {
-      const isMainHub =
-        portName === "Tenau (Kupang)" || portName === "Kalabahi (Alor)";
-      const portIcon = L.divIcon({
-        className: "",
-        html: `<div style="width:${isMainHub ? 10 : 8}px;height:${
-          isMainHub ? 10 : 8
-        }px;border-radius:9999px;background:${
-          isMainHub ? "#f59e0b" : "#38bdf8"
-        };border:2px solid #0f172a;"></div>`,
-        iconSize: [isMainHub ? 10 : 8, isMainHub ? 10 : 8],
-        iconAnchor: [isMainHub ? 5 : 4, isMainHub ? 5 : 4],
+    // Collect ports relevant to active region + displayed vessels
+    const routePortNames = new Set();
+    kapals.forEach((k) => {
+      if (k.rute_asal) routePortNames.add(k.rute_asal);
+      if (k.pelabuhan_transit) routePortNames.add(k.pelabuhan_transit);
+      if (k.rute_tujuan) routePortNames.add(k.rute_tujuan);
+    });
+
+    Object.entries(INDONESIA_PORTS).forEach(([portName, info]) => {
+      const inKawasan = !kawasan || info.kawasan === kawasan;
+      if (!inKawasan && !routePortNames.has(portName)) return;
+
+      const isHub = info.role === "Hub Utama";
+      const portMarker = L.circleMarker(info.coords, {
+        radius: isHub ? 5.5 : 4.2,
+        color: "#ffffff",
+        weight: 1.5,
+        fillColor: isHub ? "#0c4a6e" : "#d97706",
+        fillOpacity: 1,
       });
 
-      L.marker(coords, { icon: portIcon })
+      portMarker
+        .bindPopup(
+          `<div style="font-family:'Inter',sans-serif;font-size:12px;line-height:1.45;">
+            <div style="font-weight:600;color:#0f172a;">${escapeHtml(portName)}</div>
+            <div style="color:#475569;margin-top:2px;">${escapeHtml(info.role)} · ${escapeHtml(info.kawasan)}</div>
+            <div style="color:#64748b;font-size:11px;margin-top:2px;">${escapeHtml(
+              formatCoord(info.coords[0], info.coords[1]),
+            )}</div>
+          </div>`,
+        )
         .bindTooltip(portName, {
-          permanent: isMainHub,
-          direction: portName.includes("Kalabahi") ? "right" : "left",
-          offset: [portName.includes("Kalabahi") ? 8 : -8, 0],
+          direction: "top",
+          offset: [0, -6],
           className: "maritime-port-tooltip",
         })
         .addTo(ports);
     });
 
+    // Dynamic BMKG wave hazard zones around any vessel encountering >= 2.0 m waves
     if (showWeather) {
-      const isSevere = maxGelombang >= 2.5;
-      const hazardColor = isSevere ? "#ef4444" : "#f59e0b";
+      kapals
+        .filter(
+          (k) =>
+            k.latitude != null &&
+            k.longitude != null &&
+            Number(k.tinggi_gelombang_m) >= 2.0,
+        )
+        .forEach((kapal) => {
+          const wave = Number(kapal.tinggi_gelombang_m);
+          const isSevere = wave >= 2.5;
+          const color = isSevere ? "#dc2626" : "#d97706";
+          const areaLabel = kapal.lokasi_perairan || kapal.rute_tujuan;
+          const center = [Number(kapal.latitude), Number(kapal.longitude)];
 
-      L.circle(SELAT_PANTAR_CENTER, {
-        radius: 32000,
-        color: hazardColor,
-        weight: 1.5,
-        dashArray: "6 6",
-        fillColor: hazardColor,
-        fillOpacity: isSevere ? 0.2 : 0.12,
-      }).addTo(weather);
+          L.circle(center, {
+            radius: isSevere ? 95000 : 65000,
+            color,
+            weight: 1.5,
+            dashArray: "6 5",
+            fillColor: color,
+            fillOpacity: isSevere ? 0.2 : 0.12,
+          })
+            .bindPopup(
+              `<div style="font-family:'Inter',sans-serif;font-size:12px;line-height:1.45;">
+                <div style="font-weight:600;color:${color};">Peringatan Gelombang ${isSevere ? "Tinggi" : "Sedang"}</div>
+                <div style="color:#0f172a;margin-top:2px;">${escapeHtml(areaLabel)} (${escapeHtml(kapal.kawasan || "")})</div>
+                <div style="color:#475569;margin-top:2px;">Tinggi gelombang: <strong>${wave.toFixed(1)} m</strong></div>
+                <div style="color:#64748b;font-size:11px;margin-top:2px;">Terdampak: ${escapeHtml(kapal.nama_kapal)}</div>
+              </div>`,
+            )
+            .addTo(weather);
 
-      const badgeIcon = L.divIcon({
-        className: "",
-        html: `<div style="white-space:nowrap;padding:2px 7px;border-radius:4px;background:rgba(15,23,42,0.92);border:1px solid ${hazardColor};color:#f1f5f9;font-family:'Inter',sans-serif;font-size:11px;font-weight:500;">Selat Pantar ${Number(
-          maxGelombang || 2.7,
-        ).toFixed(1)} m</div>`,
-        iconAnchor: [58, -22],
-      });
-      L.marker(SELAT_PANTAR_CENTER, { icon: badgeIcon, interactive: false }).addTo(
-        weather,
-      );
+          const badgeIcon = L.divIcon({
+            className: "",
+            html: `<div style="white-space:nowrap;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,0.95);border:1px solid ${color};color:${color};font-family:'Inter',sans-serif;font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,0.18);">${escapeHtml(
+              areaLabel,
+            )} ${wave.toFixed(1)} m</div>`,
+            iconAnchor: [52, -16],
+          });
+          L.marker(center, { icon: badgeIcon, interactive: false }).addTo(
+            weather,
+          );
+        });
     }
 
+    // AIS Vessel routes & directional ship markers
     if (showAis) {
       kapals.forEach((kapal) => {
         const isSelected =
@@ -173,16 +279,16 @@ export default function MaritimeMap({
           const traveled = transit ? [origin, transit, pos] : [origin, pos];
           L.polyline(traveled, {
             color,
-            weight: isSelected ? 3 : 1.75,
-            opacity: isSelected ? 0.95 : 0.55,
+            weight: isSelected ? 3.2 : 2,
+            opacity: isSelected ? 0.95 : 0.72,
           }).addTo(routes);
         }
 
         if (pos && dest && kapal.status_pelayaran !== "Bersandar") {
           L.polyline([pos, dest], {
             color,
-            weight: isSelected ? 2.5 : 1.5,
-            opacity: isSelected ? 0.85 : 0.45,
+            weight: isSelected ? 2.6 : 1.7,
+            opacity: isSelected ? 0.9 : 0.55,
             dashArray: "6 6",
           }).addTo(routes);
         }
@@ -193,15 +299,15 @@ export default function MaritimeMap({
         const isDelayed = kapal.status_pelayaran === "Tertunda Cuaca";
 
         const iconHtml = `
-          <div style="position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+          <div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
             ${
               isDelayed || isSelected
-                ? `<span class="vessel-ping-ring" style="position:absolute;inset:3px;border-radius:9999px;border:1.5px solid ${color};background:${color}22;"></span>`
+                ? `<span class="vessel-ping-ring" style="position:absolute;inset:2px;border-radius:9999px;border:2px solid ${color};background:${color}22;"></span>`
                 : ""
             }
             <div style="position:relative;width:${isSelected ? 26 : 22}px;height:${
               isSelected ? 26 : 22
-            }px;border-radius:9999px;background:#0f172a;border:2px solid ${color};display:flex;align-items:center;justify-content:center;">
+            }px;border-radius:9999px;background:#ffffff;border:2px solid ${color};box-shadow:0 1px 4px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;">
               <svg viewBox="0 0 24 24" width="12" height="12" style="transform:rotate(${heading}deg);" fill="${color}">
                 <path d="M12 2L19 21l-7-4-7 4L12 2z" />
               </svg>
@@ -212,122 +318,190 @@ export default function MaritimeMap({
         const vesselIcon = L.divIcon({
           className: "",
           html: iconHtml,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
         });
 
         const marker = L.marker(pos, { icon: vesselIcon }).addTo(vessels);
         marker.on("click", () => {
+          setPanelDismissed(false);
           onSelectVessel?.(kapal.id);
         });
         marker.bindTooltip(
-          `${kapal.nama_kapal} (${Number(kapal.kecepatan_knot ?? 0).toFixed(1)} kn)`,
+          `${kapal.nama_kapal} · ${kapal.status_pelayaran}`,
           {
             direction: "top",
             offset: [0, -14],
             className: "maritime-port-tooltip",
           },
         );
+        marker.bindPopup(
+          `<div style="font-family:'Inter',sans-serif;font-size:12px;line-height:1.45;min-width:190px;">
+            <div style="font-weight:600;color:#0f172a;">${escapeHtml(kapal.nama_kapal)}</div>
+            <div style="color:#475569;font-size:11px;">${escapeHtml(
+              kapal.koridor_trayek || kapal.kode_kapal,
+            )} · ${escapeHtml(kapal.kawasan || "")}</div>
+            <div style="margin-top:6px;color:#334155;">
+              <div><strong>Rute:</strong> ${escapeHtml(kapal.rute_asal)} &rarr; ${escapeHtml(kapal.rute_tujuan)}</div>
+              <div><strong>Status:</strong> <span style="color:${color};font-weight:600;">${escapeHtml(kapal.status_pelayaran)}</span></div>
+              <div><strong>Gelombang:</strong> ${Number(kapal.tinggi_gelombang_m).toFixed(1)} m · ${Number(kapal.kecepatan_knot ?? 0).toFixed(1)} kn</div>
+              <div><strong>ETA:</strong> ${escapeHtml(formatDate(kapal.eta_tiba))}</div>
+            </div>
+          </div>`,
+        );
       });
     }
-  }, [kapals, layerMode, maxGelombang, onSelectVessel, selectedVessel]);
+  }, [kapals, kawasan, layerMode, onSelectVessel, selectedVessel]);
 
+  // Smoothly pan/zoom to a selected vessel
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedVessel) return;
     if (selectedVessel.latitude != null && selectedVessel.longitude != null) {
-      map.panTo(
+      map.flyTo(
         [Number(selectedVessel.latitude), Number(selectedVessel.longitude)],
-        { animate: true, duration: 0.4 },
+        Math.max(map.getZoom(), 6),
+        { duration: 0.6 },
       );
     }
   }, [selectedVessel]);
+
+  function handleResetView() {
+    onSelectVessel?.(null);
+    setPanelDismissed(false);
+    const map = mapRef.current;
+    if (map) {
+      map.fitBounds(activeViewport.bounds, {
+        padding: [24, 24],
+        maxZoom: kawasan ? 7 : 5,
+        animate: true,
+      });
+    }
+  }
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
       <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            Peta Jalur Kapal &amp; Cuaca Selat Pantar
+            Peta Sebaran Armada Tol Laut &amp; Cuaca ({activeViewport.label})
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Klik penanda kapal untuk melihat detail posisi, kecepatan, dan muatan.
+            Peta interaktif Leaflet mencakup koridor Barat, Tengah, dan Timur Indonesia.
           </p>
         </div>
 
-        <div className="inline-flex bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
-          {[
-            { id: "all", label: "Semua" },
-            { id: "ais", label: "Jalur Kapal" },
-            { id: "weather", label: "Cuaca" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setLayerMode(tab.id)}
-              className={`px-2.5 py-1 rounded font-medium transition-colors cursor-pointer ${
-                layerMode === tab.id
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={basemap}
+            onChange={(e) => setBasemap(e.target.value)}
+            aria-label="Pilih gaya peta"
+            className="px-2 py-1 rounded-md border border-slate-200 bg-white text-xs text-slate-700"
+          >
+            {Object.entries(BASEMAPS).map(([key, cfg]) => (
+              <option key={key} value={key}>
+                {cfg.label}
+              </option>
+            ))}
+          </select>
+
+          <div className="inline-flex bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
+            {[
+              { id: "all", label: "Semua" },
+              { id: "ais", label: "Jalur" },
+              { id: "weather", label: "Cuaca" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setLayerMode(tab.id)}
+                className={`px-2 py-1 rounded font-medium transition-colors cursor-pointer ${
+                  layerMode === tab.id
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleResetView}
+            className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+          >
+            Reset tampilan
+          </button>
         </div>
       </div>
 
-      <div className="relative h-[420px] sm:h-[460px] w-full bg-[#0b1220]">
+      <div className="relative h-[440px] sm:h-[490px] w-full bg-slate-200">
         <div ref={mapContainerRef} className="h-full w-full z-0" />
 
-        <div className="hidden sm:flex absolute top-3 left-3 z-[400] items-center gap-3 px-2.5 py-1 rounded-md bg-slate-900/90 border border-slate-700 text-xs text-slate-200">
+        {/* Compact legible legend */}
+        <div className="hidden sm:flex absolute top-3 right-3 z-[400] items-center gap-3 px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-300 shadow-xs text-xs text-slate-700">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-sky-400" />
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />
             Berlayar
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-red-500" />
+            <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
             Tertunda
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
             Bersandar
+          </span>
+          <span className="inline-flex items-center gap-1.5 border-l border-slate-200 pl-2.5">
+            <span className="w-2 h-2 rounded-full bg-[#0c4a6e]" />
+            Hub
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-amber-600" />
+            3T
           </span>
         </div>
 
-        {selectedVessel && (
-          <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[340px] z-[400] rounded-lg bg-slate-900/95 border border-slate-800 text-white p-3.5 text-xs">
-            <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-800">
+        {/* Selected vessel overlay panel */}
+        {selectedVessel && !panelDismissed && (
+          <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[340px] z-[400] rounded-lg bg-white/95 border border-slate-300 shadow-md text-slate-900 p-3.5 text-xs">
+            <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-200">
               <div>
-                <div className="font-semibold text-sm text-white leading-tight">
+                <div className="font-semibold text-sm text-slate-900 leading-tight">
                   {selectedVessel.nama_kapal}
                 </div>
-                <div className="text-slate-400 mt-0.5 tabular-nums">
-                  {selectedVessel.kode_kapal}
-                  {selectedVessel.mmsi ? ` · MMSI ${selectedVessel.mmsi}` : ""}
+                <div className="text-slate-500 mt-0.5 tabular-nums">
+                  {selectedVessel.koridor_trayek || selectedVessel.kode_kapal} ·{" "}
+                  {selectedVessel.kawasan}
                 </div>
               </div>
-              <span className="text-slate-200 font-medium tabular-nums shrink-0">
-                {Number(selectedVessel.kecepatan_knot ?? 0).toFixed(1)} kn
-              </span>
+              <button
+                type="button"
+                onClick={() => setPanelDismissed(true)}
+                aria-label="Tutup panel kapal"
+                className="px-1.5 py-0.5 rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-x-3 gap-y-2 py-2.5">
               <div>
-                <div className="text-slate-400">Koordinat</div>
-                <div className="text-slate-100 tabular-nums mt-0.5">
+                <div className="text-slate-500">Koordinat</div>
+                <div className="text-slate-900 tabular-nums mt-0.5">
                   {formatCoord(selectedVessel.latitude, selectedVessel.longitude)}
                 </div>
               </div>
               <div>
-                <div className="text-slate-400">Estimasi tiba</div>
-                <div className="text-slate-100 tabular-nums mt-0.5">
+                <div className="text-slate-500">Estimasi tiba</div>
+                <div className="text-slate-900 tabular-nums mt-0.5">
                   {formatDate(selectedVessel.eta_tiba)}
                 </div>
               </div>
               <div>
-                <div className="text-slate-400">Rute</div>
-                <div className="text-slate-100 mt-0.5 leading-snug">
+                <div className="text-slate-500">Rute</div>
+                <div className="text-slate-900 mt-0.5 leading-snug">
                   {selectedVessel.rute_asal}
                   {selectedVessel.pelabuhan_transit
                     ? ` - ${selectedVessel.pelabuhan_transit}`
@@ -336,37 +510,37 @@ export default function MaritimeMap({
                 </div>
               </div>
               <div>
-                <div className="text-slate-400">Gelombang</div>
+                <div className="text-slate-500">Gelombang &amp; laju</div>
                 <div
                   className={`tabular-nums mt-0.5 font-medium ${
                     Number(selectedVessel.tinggi_gelombang_m) >= 2.5
-                      ? "text-red-400"
-                      : "text-emerald-400"
+                      ? "text-red-700"
+                      : "text-emerald-700"
                   }`}
                 >
-                  {Number(selectedVessel.tinggi_gelombang_m).toFixed(1)} m (
-                  {selectedVessel.status_pelayaran})
+                  {Number(selectedVessel.tinggi_gelombang_m).toFixed(1)} m ·{" "}
+                  {Number(selectedVessel.kecepatan_knot ?? 0).toFixed(1)} kn
                 </div>
               </div>
               <div className="col-span-2">
-                <div className="text-slate-400">
+                <div className="text-slate-500">
                   Muatan ({Number(selectedVessel.kapasitas_ton).toLocaleString("id-ID")} ton)
                 </div>
-                <div className="text-slate-200 mt-0.5 truncate">
+                <div className="text-slate-800 mt-0.5 truncate">
                   {selectedVessel.muatan_utama}
                 </div>
               </div>
             </div>
 
-            <div className="pt-2.5 border-t border-slate-800 flex items-center justify-between gap-3">
+            <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between gap-3">
               <div className="flex-1">
-                <div className="flex justify-between text-slate-400 mb-1 tabular-nums">
-                  <span>Progres</span>
+                <div className="flex justify-between text-slate-500 mb-1 tabular-nums">
+                  <span>{selectedVessel.status_pelayaran}</span>
                   <span>{selectedVessel.persentase_progres}%</span>
                 </div>
-                <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                   <div
-                    className="h-1 rounded-full transition-all"
+                    className="h-1.5 rounded-full transition-all"
                     style={{
                       width: `${selectedVessel.persentase_progres}%`,
                       background: getVesselColor(selectedVessel.status_pelayaran),
@@ -377,7 +551,7 @@ export default function MaritimeMap({
               {canEditLogistik && (
                 <Link
                   to={`/armada/${selectedVessel.id}/edit`}
-                  className="px-2.5 py-1 rounded-md bg-primary-600 hover:bg-primary-500 text-white font-medium shrink-0 transition-colors"
+                  className="px-2.5 py-1 rounded-md bg-primary-700 hover:bg-primary-800 text-white font-medium shrink-0 transition-colors"
                 >
                   Ubah
                 </Link>
@@ -387,36 +561,46 @@ export default function MaritimeMap({
         )}
       </div>
 
+      {/* Quick vessel switcher chips */}
       <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-1.5">
-        {kapals.map((kapal) => {
-          const isSelected =
-            selectedVessel && Number(kapal.id) === Number(selectedVessel.id);
-          return (
-            <button
-              key={kapal.id}
-              type="button"
-              onClick={() => onSelectVessel?.(kapal.id)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
-                isSelected
-                  ? "bg-slate-900 text-white border-slate-900"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
-              }`}
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full"
-                style={{ background: getVesselColor(kapal.status_pelayaran) }}
-              />
-              <span>{kapal.nama_kapal}</span>
-              <span
-                className={`tabular-nums ${
-                  isSelected ? "text-slate-300" : "text-slate-500"
+        {kapals.length === 0 ? (
+          <span className="text-xs text-slate-500">
+            Tidak ada armada aktif di wilayah ini.
+          </span>
+        ) : (
+          kapals.map((kapal) => {
+            const isSelected =
+              selectedVessel && Number(kapal.id) === Number(selectedVessel.id);
+            return (
+              <button
+                key={kapal.id}
+                type="button"
+                onClick={() => {
+                  setPanelDismissed(false);
+                  onSelectVessel?.(kapal.id);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
+                  isSelected
+                    ? "bg-[#0c4a6e] text-white border-[#0c4a6e]"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
                 }`}
               >
-                {kapal.persentase_progres}%
-              </span>
-            </button>
-          );
-        })}
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ background: getVesselColor(kapal.status_pelayaran) }}
+                />
+                <span>{kapal.nama_kapal}</span>
+                <span
+                  className={`tabular-nums ${
+                    isSelected ? "text-sky-200" : "text-slate-500"
+                  }`}
+                >
+                  {kapal.persentase_progres}%
+                </span>
+              </button>
+            );
+          })
+        )}
       </div>
     </div>
   );

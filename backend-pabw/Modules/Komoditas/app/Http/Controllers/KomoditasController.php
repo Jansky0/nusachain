@@ -15,6 +15,9 @@ class KomoditasController extends Controller
     {
         $search = $request->string('search')->trim()->toString();
         $wilayah = $request->string('wilayah')->trim()->toString();
+        $kawasan = $request->string('kawasan')->trim()->toString();
+        $provinsi = $request->string('provinsi')->trim()->toString();
+        $zonaHet = $request->string('zona_het')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
 
         $komoditasList = KomoditasHarga::query()
@@ -22,12 +25,18 @@ class KomoditasController extends Controller
             ->when($search !== '', function (Builder $query) use ($search) {
                 $query->where(function (Builder $q) use ($search) {
                     $q->where('nama_komoditas', 'like', "%{$search}%")
+                        ->orWhere('kawasan', 'like', "%{$search}%")
+                        ->orWhere('provinsi', 'like', "%{$search}%")
+                        ->orWhere('zona_het', 'like', "%{$search}%")
                         ->orWhere('wilayah', 'like', "%{$search}%")
                         ->orWhere('nama_gudang', 'like', "%{$search}%")
                         ->orWhere('nomor_sk_bapanas', 'like', "%{$search}%");
                 });
             })
             ->when($wilayah !== '', fn (Builder $query) => $query->where('wilayah', $wilayah))
+            ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
+            ->when($provinsi !== '', fn (Builder $query) => $query->where('provinsi', $provinsi))
+            ->when($zonaHet !== '', fn (Builder $query) => $query->where('zona_het', $zonaHet))
             ->when($status !== '', fn (Builder $query) => $query->where('status_stok', $status))
             ->orderBy('ketahanan_hari')
             ->get();
@@ -44,10 +53,13 @@ class KomoditasController extends Controller
     {
         $data = $request->validated();
         $data['updated_by'] = $request->user()?->id;
+        $data['kawasan'] = $data['kawasan'] ?? 'Kawasan Tengah';
+        $data['provinsi'] = $data['provinsi'] ?? 'Nusa Tenggara Timur';
+        $data['zona_het'] = $data['zona_het'] ?? 'Zona 2';
         $data['nama_gudang'] = $data['nama_gudang'] ?? 'Gudang Bulog '.$data['wilayah'];
         $data['kapasitas_gudang_ton'] = $data['kapasitas_gudang_ton'] ?? max(150.0, (float) $data['stok_ton']);
         $data['konsumsi_harian_ton'] = $data['konsumsi_harian_ton'] ?? 6.0;
-        $data['nomor_sk_bapanas'] = $data['nomor_sk_bapanas'] ?? 'Kepbadan Pangan No. 299/2025 (Zona 2 NTT)';
+        $data['nomor_sk_bapanas'] = $data['nomor_sk_bapanas'] ?? "Perbadan Pangan No. 5/2024 ({$data['zona_het']})";
 
         if (! isset($data['ketahanan_hari'])) {
             $data['ketahanan_hari'] = (int) floor($data['stok_ton'] / max((float) $data['konsumsi_harian_ton'], 0.1));

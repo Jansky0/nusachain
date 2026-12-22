@@ -10,11 +10,21 @@ import {
   formatRupiah,
   stokStatusBadge,
 } from "../utils/format";
+import {
+  KAWASAN_OPTIONS,
+  defaultKawasanFromUser,
+  zonaBadgeStyle,
+} from "../utils/indonesiaRegions";
 
 export default function CommandCenterPage() {
-  const { canManageLogistik, canManageDisperindag } = useAuth();
-  const [searchParams] = useSearchParams();
+  const { user, canManageLogistik, canManageDisperindag } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
+  const [kawasan, setKawasan] = useState(() => {
+    const param = searchParams.get("kawasan");
+    if (param !== null) return param;
+    return defaultKawasanFromUser(user);
+  });
   const [overview, setOverview] = useState(null);
   const [kapals, setKapals] = useState([]);
   const [komoditas, setKomoditas] = useState([]);
@@ -33,11 +43,12 @@ export default function CommandCenterPage() {
 
     async function fetchAll() {
       try {
+        const query = kawasan ? `?kawasan=${encodeURIComponent(kawasan)}` : "";
         const [ovRes, logRes, komRes, aduRes] = await Promise.all([
-          apiRequest("/command-center"),
-          apiRequest("/logistik"),
-          apiRequest("/komoditas"),
-          apiRequest("/aduan"),
+          apiRequest(`/command-center${query}`),
+          apiRequest(`/logistik${query}`),
+          apiRequest(`/komoditas${query}`),
+          apiRequest(`/aduan${query}`),
         ]);
         if (!active) return;
         setOverview(ovRes);
@@ -58,16 +69,29 @@ export default function CommandCenterPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [kawasan, reloadKey]);
+
+  function handleKawasanChange(nextValue) {
+    setKawasan(nextValue);
+    setSelectedVesselId(null);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextValue) {
+      nextParams.set("kawasan", nextValue);
+    } else {
+      nextParams.delete("kawasan");
+    }
+    nextParams.delete("vessel");
+    setSearchParams(nextParams, { replace: true });
+  }
 
   if (loading) {
     return (
       <div className="space-y-5 animate-pulse">
         <div className="h-10 w-64 bg-slate-200 rounded-md" />
-        <div className="h-24 bg-slate-200 rounded-lg" />
+        <div className="h-20 bg-slate-200 rounded-lg" />
         <div className="grid lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 h-[480px] bg-slate-200 rounded-lg" />
-          <div className="lg:col-span-4 h-[480px] bg-slate-200 rounded-lg" />
+          <div className="lg:col-span-8 h-[500px] bg-slate-200 rounded-lg" />
+          <div className="lg:col-span-4 h-[500px] bg-slate-200 rounded-lg" />
         </div>
       </div>
     );
@@ -90,17 +114,31 @@ export default function CommandCenterPage() {
         </div>
       )}
 
-      {/* Header Ringkas */}
+      {/* Header Ringkas + Filter Kawasan Nasional */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">
             Ringkasan Operasional
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Koridor Tol Laut T-13 Kupang - Wini - Kalabahi (Alor)
+            Pemantauan Tol Laut, stok gudang penyangga, dan harga pangan 3T Indonesia.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={kawasan}
+            onChange={(e) => handleKawasanChange(e.target.value)}
+            aria-label="Filter kawasan Indonesia"
+            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md text-slate-800"
+          >
+            {KAWASAN_OPTIONS.map((opt) => (
+              <option key={opt.value || "all"} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
           {canManageDisperindag && (
             <button
               type="button"
@@ -128,7 +166,8 @@ export default function CommandCenterPage() {
         >
           <div>
             <span className="font-semibold">
-              {isSiaga ? "Siaga Krisis 1" : "Waspada Tingkat II"}:
+              {isSiaga ? "Siaga Krisis 1" : "Waspada Tingkat II"} (
+              {overview?.kawasan_aktif || "Seluruh Indonesia"}):
             </span>{" "}
             <span>{overview?.rekomendasi_otomatis}</span>
           </div>
@@ -185,8 +224,9 @@ export default function CommandCenterPage() {
             </span>
           </div>
           <div className="text-xs text-slate-500 mt-1 truncate tabular-nums">
-            {overview?.top_disparity?.nama_komoditas || "-"}:{" "}
-            {formatRupiah(overview?.top_disparity?.harga_pasar)}
+            {overview?.top_disparity
+              ? `${overview.top_disparity.nama_komoditas} (${overview.top_disparity.wilayah}): ${formatRupiah(overview.top_disparity.harga_pasar)}`
+              : "-"}
           </div>
         </div>
 
@@ -213,9 +253,9 @@ export default function CommandCenterPage() {
         <div className="lg:col-span-8 space-y-5">
           <MaritimeMap
             kapals={kapals}
+            kawasan={kawasan}
             selectedVesselId={selectedVesselId}
             onSelectVessel={setSelectedVesselId}
-            maxGelombang={overview?.max_gelombang ?? 0}
             canEditLogistik={canManageLogistik}
           />
 
@@ -232,7 +272,7 @@ export default function CommandCenterPage() {
             <div className="divide-y divide-slate-100">
               {(overview?.recent_ews_logs || []).length === 0 ? (
                 <div className="p-5 text-sm text-slate-500 text-center">
-                  Belum ada catatan keputusan.
+                  Belum ada catatan keputusan untuk wilayah ini.
                 </div>
               ) : (
                 overview.recent_ews_logs.map((log) => (
@@ -247,6 +287,7 @@ export default function CommandCenterPage() {
                         </span>
                         <span className="text-xs text-slate-500">
                           {log.komoditas_fokus} · {log.wilayah}
+                          {log.kawasan ? ` (${log.kawasan})` : ""}
                         </span>
                         {Number(log.kuota_rekomendasi_ton) > 0 && (
                           <span className="text-xs text-slate-700 font-medium tabular-nums">
@@ -294,51 +335,63 @@ export default function CommandCenterPage() {
               </Link>
             </div>
             <div className="divide-y divide-slate-100">
-              {aduans.slice(0, 4).map((aduan) => (
-                <div key={aduan.id} className="px-4 py-3 space-y-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <Link
-                      to={`/aduan/${aduan.id}`}
-                      className="text-sm font-medium text-slate-900 hover:text-primary-700 leading-snug"
-                    >
-                      {aduan.lokasi_pasar}
-                    </Link>
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-md border shrink-0 ${aduanStatusBadge(
-                        aduan.status_verifikasi,
-                      )}`}
-                    >
-                      {aduan.status_verifikasi}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-xs text-slate-600 tabular-nums">
-                    <span>
-                      {aduan.kode_tiket} · {aduan.nama_komoditas}
-                    </span>
-                    <span className="font-medium text-red-700">
-                      {formatRupiah(aduan.harga_dilaporkan)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 pt-0.5 text-xs">
-                    <Link
-                      to={`/aduan/${aduan.id}`}
-                      className="font-medium text-primary-700 hover:underline"
-                    >
-                      {canManageDisperindag ? "Periksa" : "Detail"}
-                    </Link>
-                    {aduan.foto_url && (
-                      <a
-                        href={aduan.foto_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-slate-500 hover:text-slate-800 hover:underline"
-                      >
-                        Foto bukti
-                      </a>
-                    )}
-                  </div>
+              {aduans.length === 0 ? (
+                <div className="p-5 text-sm text-slate-500 text-center">
+                  Belum ada aduan di wilayah ini.
                 </div>
-              ))}
+              ) : (
+                aduans.slice(0, 4).map((aduan) => (
+                  <div key={aduan.id} className="px-4 py-3 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <Link
+                        to={`/aduan/${aduan.id}`}
+                        className="text-sm font-medium text-slate-900 hover:text-primary-700 leading-snug"
+                      >
+                        {aduan.lokasi_pasar}
+                      </Link>
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-md border shrink-0 ${aduanStatusBadge(
+                          aduan.status_verifikasi,
+                        )}`}
+                      >
+                        {aduan.status_verifikasi}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-600 tabular-nums">
+                      <span className="truncate pr-2">
+                        {aduan.kode_tiket} · {aduan.nama_komoditas}
+                      </span>
+                      <span className="font-medium text-red-700 shrink-0">
+                        {formatRupiah(aduan.harga_dilaporkan)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+                      <span className="text-slate-400 truncate">
+                        {aduan.wilayah}
+                        {aduan.provinsi ? `, ${aduan.provinsi}` : ""}
+                      </span>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <Link
+                          to={`/aduan/${aduan.id}`}
+                          className="font-medium text-primary-700 hover:underline"
+                        >
+                          {canManageDisperindag ? "Periksa" : "Detail"}
+                        </Link>
+                        {aduan.foto_url && (
+                          <a
+                            href={aduan.foto_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-slate-500 hover:text-slate-800 hover:underline"
+                          >
+                            Foto
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </section>
 
@@ -346,7 +399,7 @@ export default function CommandCenterPage() {
           <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center">
               <h2 className="text-sm font-semibold text-slate-900">
-                Stok Gudang
+                Stok Gudang Prioritas
               </h2>
               <Link
                 to="/gudang"
@@ -356,50 +409,68 @@ export default function CommandCenterPage() {
               </Link>
             </div>
             <div className="divide-y divide-slate-100">
-              {komoditas.slice(0, 5).map((item) => (
-                <div key={item.id} className="px-4 py-3 space-y-1.5">
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900 truncate">
-                      {item.nama_komoditas}
-                    </span>
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-md border shrink-0 tabular-nums ${stokStatusBadge(
-                        item.status_stok,
-                      )}`}
-                    >
-                      {item.ketahanan_hari} hr
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-xs text-slate-500">
-                    <span className="truncate pr-2">{item.nama_gudang}</span>
-                    <span className="tabular-nums shrink-0">
-                      {item.stok_ton}/{item.kapasitas_gudang_ton} ton
-                    </span>
-                  </div>
-                  <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-1 rounded-full ${
-                        item.status_stok === "Kritis"
-                          ? "bg-red-500"
-                          : item.status_stok === "Waspada"
-                            ? "bg-amber-500"
-                            : "bg-emerald-500"
-                      }`}
-                      style={{ width: `${item.persen_isi_gudang ?? 0}%` }}
-                    />
-                  </div>
+              {komoditas.length === 0 ? (
+                <div className="p-5 text-sm text-slate-500 text-center">
+                  Belum ada data gudang di wilayah ini.
                 </div>
-              ))}
+              ) : (
+                komoditas.slice(0, 5).map((item) => (
+                  <div key={item.id} className="px-4 py-3 space-y-1.5">
+                    <div className="flex justify-between items-center gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-sm font-medium text-slate-900 truncate">
+                          {item.nama_komoditas}
+                        </span>
+                        <span
+                          className={`text-[11px] font-medium px-1.5 py-0.5 rounded border shrink-0 ${zonaBadgeStyle(
+                            item.zona_het,
+                          )}`}
+                        >
+                          {item.zona_het}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-md border shrink-0 tabular-nums ${stokStatusBadge(
+                          item.status_stok,
+                        )}`}
+                      >
+                        {item.ketahanan_hari} hr
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span className="truncate pr-2">
+                        {item.nama_gudang} · {item.provinsi}
+                      </span>
+                      <span className="tabular-nums shrink-0">
+                        {item.stok_ton}/{item.kapasitas_gudang_ton} ton
+                      </span>
+                    </div>
+                    <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-1 rounded-full ${
+                          item.status_stok === "Kritis"
+                            ? "bg-red-500"
+                            : item.status_stok === "Waspada"
+                              ? "bg-amber-500"
+                              : "bg-emerald-500"
+                        }`}
+                        style={{ width: `${item.persen_isi_gudang ?? 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </section>
         </div>
       </div>
 
       <EwsDecisionModal
-        key={modalOpen ? "open" : "closed"}
+        key={`${modalOpen ? "open" : "closed"}-${kawasan || "all"}`}
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         overview={overview}
+        kawasan={kawasan}
         onSuccess={() => setReloadKey((k) => k + 1)}
       />
     </div>

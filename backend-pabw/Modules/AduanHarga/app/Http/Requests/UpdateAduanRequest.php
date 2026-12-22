@@ -5,6 +5,7 @@ namespace Modules\AduanHarga\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Modules\AduanHarga\Models\AduanHarga;
+use Modules\Logistik\Models\KapalLogistik;
 
 class UpdateAduanRequest extends FormRequest
 {
@@ -17,6 +18,8 @@ class UpdateAduanRequest extends FormRequest
     {
         return [
             'nama_pelapor' => ['sometimes', 'required', 'string', 'max:100'],
+            'kawasan' => ['sometimes', 'nullable', Rule::in(KapalLogistik::KAWASAN_LIST)],
+            'provinsi' => ['sometimes', 'nullable', 'string', 'max:80'],
             'wilayah' => ['sometimes', 'required', 'string', 'max:100'],
             'lokasi_pasar' => ['sometimes', 'required', 'string', 'max:150'],
             'nama_komoditas' => ['sometimes', 'required', 'string', 'max:120'],

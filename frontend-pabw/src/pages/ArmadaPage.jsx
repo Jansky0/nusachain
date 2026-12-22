@@ -8,14 +8,19 @@ import {
   kapalProgressBar,
   kapalStatusBadge,
 } from "../utils/format";
+import {
+  KAWASAN_OPTIONS,
+  defaultKawasanFromUser,
+} from "../utils/indonesiaRegions";
 
 const STATUS_OPTIONS = ["Berlayar", "Tertunda Cuaca", "Bersandar"];
 
 export default function ArmadaPage() {
-  const { canManageLogistik } = useAuth();
+  const { user, canManageLogistik } = useAuth();
   const [kapals, setKapals] = useState([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -29,6 +34,7 @@ export default function ArmadaPage() {
         const params = new URLSearchParams();
         if (search.trim()) params.set("search", search.trim());
         if (status) params.set("status", status);
+        if (kawasan) params.set("kawasan", kawasan);
         const query = params.toString() ? `?${params.toString()}` : "";
         const data = await apiRequest(`/logistik${query}`);
         if (!active) return;
@@ -47,7 +53,7 @@ export default function ArmadaPage() {
     return () => {
       active = false;
     };
-  }, [search, status, reloadKey]);
+  }, [search, status, kawasan, reloadKey]);
 
   async function handleDelete(item) {
     const confirmed = window.confirm(
@@ -72,7 +78,7 @@ export default function ArmadaPage() {
         <div>
           <h1 className="text-lg font-semibold text-slate-900">Armada Kapal</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Daftar jadwal pelayaran, posisi koordinat, kecepatan, dan tinggi gelombang.
+            Jadwal pelayaran Tol Laut &amp; perintis lintas perairan Indonesia.
           </p>
         </div>
         {canManageLogistik ? (
@@ -106,9 +112,20 @@ export default function ArmadaPage() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari kode, MMSI, nama kapal, rute, atau muatan..."
+          placeholder="Cari kode, MMSI, nama kapal, trayek, perairan, atau muatan..."
           className="flex-1 min-w-[240px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-hidden focus:ring-2 focus:ring-primary-600/20 focus:border-primary-600"
         />
+        <select
+          value={kawasan}
+          onChange={(e) => setKawasan(e.target.value)}
+          className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+        >
+          {KAWASAN_OPTIONS.map((opt) => (
+            <option key={opt.value || "all"} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
@@ -128,8 +145,8 @@ export default function ArmadaPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-medium text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="px-4 py-3">Kapal</th>
-                <th className="px-4 py-3">Rute</th>
+                <th className="px-4 py-3">Kapal &amp; trayek</th>
+                <th className="px-4 py-3">Rute &amp; perairan</th>
                 <th className="px-4 py-3">Posisi &amp; kecepatan</th>
                 <th className="px-4 py-3">Muatan</th>
                 <th className="px-4 py-3">ETA &amp; gelombang</th>
@@ -148,7 +165,7 @@ export default function ArmadaPage() {
               ) : kapals.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
-                    Belum ada data kapal.
+                    Belum ada data kapal untuk filter ini.
                   </td>
                 </tr>
               ) : (
@@ -159,6 +176,10 @@ export default function ArmadaPage() {
                         {item.nama_kapal}
                       </div>
                       <div className="text-xs text-slate-500 tabular-nums">
+                        {item.koridor_trayek ? `${item.koridor_trayek} · ` : ""}
+                        {item.kawasan}
+                      </div>
+                      <div className="text-xs text-slate-400 tabular-nums">
                         {item.kode_kapal}
                         {item.mmsi ? ` · MMSI ${item.mmsi}` : ""}
                       </div>
@@ -167,11 +188,12 @@ export default function ArmadaPage() {
                       <div className="text-slate-800">
                         {item.rute_asal} &rarr; {item.rute_tujuan}
                       </div>
-                      {item.pelabuhan_transit && (
-                        <div className="text-xs text-slate-500">
-                          Transit: {item.pelabuhan_transit}
-                        </div>
-                      )}
+                      <div className="text-xs text-slate-500">
+                        {item.pelabuhan_transit
+                          ? `Transit: ${item.pelabuhan_transit}`
+                          : "Langsung"}
+                        {item.lokasi_perairan ? ` · ${item.lokasi_perairan}` : ""}
+                      </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                       <div className="text-slate-800">
@@ -182,7 +204,7 @@ export default function ArmadaPage() {
                         {formatCoord(item.latitude, item.longitude)}
                       </div>
                     </td>
-                    <td className="px-4 py-3 max-w-[220px]">
+                    <td className="px-4 py-3 max-w-[200px]">
                       <div className="truncate text-slate-800">
                         {item.muatan_utama}
                       </div>
@@ -204,7 +226,7 @@ export default function ArmadaPage() {
                         Ombak {Number(item.tinggi_gelombang_m).toFixed(1)} m
                       </div>
                     </td>
-                    <td className="px-4 py-3 min-w-[110px]">
+                    <td className="px-4 py-3 min-w-[100px]">
                       <div className="flex items-center gap-2">
                         <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
                           <div
@@ -230,7 +252,9 @@ export default function ArmadaPage() {
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-2 text-xs font-medium">
                       <Link
-                        to={`/?vessel=${item.id}`}
+                        to={`/?vessel=${item.id}&kawasan=${encodeURIComponent(
+                          item.kawasan || "",
+                        )}`}
                         className="text-slate-700 hover:text-primary-700 hover:underline"
                       >
                         Peta

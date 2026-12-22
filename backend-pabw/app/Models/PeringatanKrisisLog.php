@@ -11,6 +11,8 @@ class PeringatanKrisisLog extends Model
 
     protected $fillable = [
         'user_id',
+        'kawasan',
+        'provinsi',
         'wilayah',
         'level_krisis',
         'tindakan',

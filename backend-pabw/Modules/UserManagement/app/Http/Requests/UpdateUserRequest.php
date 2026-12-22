@@ -39,6 +39,7 @@ class UpdateUserRequest extends FormRequest
                 Rule::when($isEditingOwnAccount, Rule::in([UserRole::Admin->value])),
             ],
             'instansi' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'wilayah_kerja' => ['sometimes', 'nullable', 'string', 'max:100'],
             'is_active' => [
                 'sometimes',
                 'boolean',

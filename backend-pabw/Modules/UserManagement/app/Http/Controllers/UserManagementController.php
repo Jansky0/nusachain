@@ -18,6 +18,7 @@ class UserManagementController extends Controller
     {
         $search = $request->string('search')->trim()->toString();
         $role = UserRole::tryFrom($request->string('role')->toString());
+        $wilayahKerja = $request->string('wilayah_kerja')->trim()->toString();
 
         $users = User::query()
             ->when($search !== '', function (Builder $query) use ($search) {
@@ -25,10 +26,12 @@ class UserManagementController extends Controller
                     $query->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%")
                         ->orWhere('nip', 'like', "%{$search}%")
-                        ->orWhere('instansi', 'like', "%{$search}%");
+                        ->orWhere('instansi', 'like', "%{$search}%")
+                        ->orWhere('wilayah_kerja', 'like', "%{$search}%");
                 });
             })
             ->when($role, fn (Builder $query) => $query->where('role', $role))
+            ->when($wilayahKerja !== '', fn (Builder $query) => $query->where('wilayah_kerja', $wilayahKerja))
             ->orderBy('name')
             ->get();
 
@@ -54,6 +57,7 @@ class UserManagementController extends Controller
     {
         $data = $request->validated();
         $data['password'] = Hash::make($data['password']);
+        $data['wilayah_kerja'] = $data['wilayah_kerja'] ?? 'Nasional (Pusat)';
         $data['is_active'] = $data['is_active'] ?? true;
 
         $user = User::create($data);

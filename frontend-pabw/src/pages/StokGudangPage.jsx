@@ -2,10 +2,17 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { formatDate, stokStatusBadge } from "../utils/format";
+import {
+  KAWASAN_OPTIONS,
+  defaultKawasanFromUser,
+  zonaBadgeStyle,
+} from "../utils/indonesiaRegions";
 
 export default function StokGudangPage() {
-  const { canManageLogistik } = useAuth();
+  const { user, canManageLogistik } = useAuth();
   const [items, setItems] = useState([]);
+  const [search, setSearch] = useState("");
+  const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -25,7 +32,11 @@ export default function StokGudangPage() {
 
     async function fetchGudang() {
       try {
-        const data = await apiRequest("/komoditas");
+        const params = new URLSearchParams();
+        if (search.trim()) params.set("search", search.trim());
+        if (kawasan) params.set("kawasan", kawasan);
+        const query = params.toString() ? `?${params.toString()}` : "";
+        const data = await apiRequest(`/komoditas${query}`);
         if (!active) return;
         setItems(Array.isArray(data) ? data : []);
         setError("");
@@ -42,7 +53,7 @@ export default function StokGudangPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [search, kawasan, reloadKey]);
 
   function openEdit(item) {
     setError("");
@@ -113,6 +124,27 @@ export default function StokGudangPage() {
         </div>
       )}
 
+      <div className="flex flex-wrap gap-3">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari komoditas, gudang, wilayah, atau provinsi..."
+          className="flex-1 min-w-[240px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+        />
+        <select
+          value={kawasan}
+          onChange={(e) => setKawasan(e.target.value)}
+          className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+        >
+          {KAWASAN_OPTIONS.map((opt) => (
+            <option key={opt.value || "all"} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -150,12 +182,23 @@ export default function StokGudangPage() {
               ) : (
                 items.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-medium text-slate-900">
-                      {item.nama_komoditas}
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">
+                        {item.nama_komoditas}
+                      </div>
+                      <span
+                        className={`inline-block mt-0.5 text-[11px] font-medium px-1.5 py-0.5 rounded border ${zonaBadgeStyle(
+                          item.zona_het,
+                        )}`}
+                      >
+                        {item.zona_het}
+                      </span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="text-slate-800">{item.nama_gudang}</div>
-                      <div className="text-xs text-slate-500">{item.wilayah}</div>
+                      <div className="text-xs text-slate-500">
+                        {item.wilayah} · {item.provinsi} ({item.kawasan})
+                      </div>
                     </td>
                     <td className="px-4 py-3 min-w-[160px]">
                       <div className="text-xs text-slate-700 tabular-nums mb-1">

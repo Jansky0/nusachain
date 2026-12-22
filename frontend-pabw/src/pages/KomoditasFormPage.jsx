@@ -2,13 +2,21 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 
+import {
+  KAWASAN_VALUES,
+  ZONA_HET_OPTIONS,
+} from "../utils/indonesiaRegions";
+
 const INITIAL_FORM = {
   nama_komoditas: "",
   satuan: "kg",
+  kawasan: "Kawasan Tengah",
+  provinsi: "",
   wilayah: "",
   nama_gudang: "",
   het_resmi: "",
-  nomor_sk_bapanas: "Kepbadan Pangan No. 299/2025 (Zona 2 NTT)",
+  zona_het: "Zona 2",
+  nomor_sk_bapanas: "Perbadan Pangan No. 5/2024 (Zona 2)",
   harga_pasar: "",
   stok_ton: "",
   kapasitas_gudang_ton: "150",
@@ -36,9 +44,12 @@ export default function KomoditasFormPage() {
         setForm({
           nama_komoditas: data.nama_komoditas || "",
           satuan: data.satuan || "kg",
+          kawasan: data.kawasan || "Kawasan Tengah",
+          provinsi: data.provinsi || "",
           wilayah: data.wilayah || "",
           nama_gudang: data.nama_gudang || "",
           het_resmi: String(data.het_resmi ?? ""),
+          zona_het: data.zona_het || "Zona 2",
           nomor_sk_bapanas: data.nomor_sk_bapanas || "",
           harga_pasar: String(data.harga_pasar ?? ""),
           stok_ton: String(data.stok_ton ?? ""),
@@ -59,10 +70,17 @@ export default function KomoditasFormPage() {
   }, [id, isEdit]);
 
   function handleChange(event) {
-    setForm((current) => ({
-      ...current,
-      [event.target.name]: event.target.value,
-    }));
+    const { name, value } = event.target;
+    setForm((current) => {
+      const next = { ...current, [name]: value };
+      if (name === "zona_het") {
+        const ref = ZONA_HET_OPTIONS.find((z) => z.value === value);
+        if (ref) {
+          next.nomor_sk_bapanas = ref.skDefault;
+        }
+      }
+      return next;
+    });
   }
 
   async function handleSubmit(event) {
@@ -147,15 +165,72 @@ export default function KomoditasFormPage() {
         </div>
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">
-            Wilayah
+            Kawasan
+          </label>
+          <select
+            name="kawasan"
+            value={form.kawasan}
+            onChange={handleChange}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          >
+            {KAWASAN_VALUES.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Provinsi
+          </label>
+          <input
+            name="provinsi"
+            value={form.provinsi}
+            onChange={handleChange}
+            placeholder="Kepulauan Riau / NTT / Maluku / Papua"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            required
+          />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Wilayah / kabupaten
           </label>
           <input
             name="wilayah"
             value={form.wilayah}
             onChange={handleChange}
+            placeholder="Ranai (Natuna) / Saumlaki (Kep. Tanimbar)"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             required
           />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Zona HET Bapanas
+          </label>
+          <select
+            name="zona_het"
+            value={form.zona_het}
+            onChange={handleChange}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          >
+            {ZONA_HET_OPTIONS.map((z) => (
+              <option key={z.value} value={z.value}>
+                {z.label}
+              </option>
+            ))}
+          </select>
+          <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            Acuan beras medium:{" "}
+            Rp{" "}
+            {Number(
+              ZONA_HET_OPTIONS.find((z) => z.value === form.zona_het)?.berasRef ||
+                13100,
+            ).toLocaleString("id-ID")}
+            /kg
+          </p>
         </div>
         <div className="sm:col-span-2">
           <label className="block mb-1 text-xs font-medium text-slate-700">

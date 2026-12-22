@@ -2,14 +2,22 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { formatDateInput } from "../utils/format";
+import {
+  INDONESIA_PORTS,
+  KAWASAN_VALUES,
+  PORT_NAMES,
+} from "../utils/indonesiaRegions";
 
 const INITIAL_FORM = {
   kode_kapal: "",
+  kawasan: "Kawasan Tengah",
   mmsi: "",
   nama_kapal: "",
+  koridor_trayek: "",
   rute_asal: "",
   pelabuhan_transit: "",
   rute_tujuan: "",
+  lokasi_perairan: "",
   muatan_utama: "",
   kapasitas_ton: "",
   eta_tiba: "",
@@ -18,8 +26,8 @@ const INITIAL_FORM = {
   haluan_derajat: "45",
   status_pelayaran: "Berlayar",
   persentase_progres: "0",
-  latitude: "-8.520000",
-  longitude: "124.205000",
+  latitude: "",
+  longitude: "",
   catatan: "",
 };
 
@@ -43,11 +51,14 @@ export default function LogistikFormPage() {
         if (!active) return;
         setForm({
           kode_kapal: data.kode_kapal || "",
+          kawasan: data.kawasan || "Kawasan Tengah",
           mmsi: data.mmsi || "",
           nama_kapal: data.nama_kapal || "",
+          koridor_trayek: data.koridor_trayek || "",
           rute_asal: data.rute_asal || "",
           pelabuhan_transit: data.pelabuhan_transit || "",
           rute_tujuan: data.rute_tujuan || "",
+          lokasi_perairan: data.lokasi_perairan || "",
           muatan_utama: data.muatan_utama || "",
           kapasitas_ton: String(data.kapasitas_ton ?? ""),
           eta_tiba: formatDateInput(data.eta_tiba),
@@ -74,10 +85,19 @@ export default function LogistikFormPage() {
   }, [id, isEdit]);
 
   function handleChange(event) {
-    setForm((current) => ({
-      ...current,
-      [event.target.name]: event.target.value,
-    }));
+    const { name, value } = event.target;
+    setForm((current) => {
+      const next = { ...current, [name]: value };
+      if (name === "rute_tujuan" && INDONESIA_PORTS[value]) {
+        const port = INDONESIA_PORTS[value];
+        next.kawasan = port.kawasan;
+        if (!current.latitude && !current.longitude) {
+          next.latitude = String(port.coords[0]);
+          next.longitude = String(port.coords[1]);
+        }
+      }
+      return next;
+    });
   }
 
   async function handleSubmit(event) {
@@ -88,7 +108,9 @@ export default function LogistikFormPage() {
     const payload = {
       ...form,
       mmsi: form.mmsi || null,
+      koridor_trayek: form.koridor_trayek || null,
       pelabuhan_transit: form.pelabuhan_transit || null,
+      lokasi_perairan: form.lokasi_perairan || null,
       kapasitas_ton: Number(form.kapasitas_ton),
       tinggi_gelombang_m: Number(form.tinggi_gelombang_m),
       kecepatan_knot: Number(form.kecepatan_knot || 0),
@@ -140,6 +162,12 @@ export default function LogistikFormPage() {
         </div>
       )}
 
+      <datalist id="indonesia-ports-list">
+        {PORT_NAMES.map((port) => (
+          <option key={port} value={port} />
+        ))}
+      </datalist>
+
       <form onSubmit={handleSubmit} className="grid sm:grid-cols-2 gap-4">
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">
@@ -149,9 +177,38 @@ export default function LogistikFormPage() {
             name="kode_kapal"
             value={form.kode_kapal}
             onChange={handleChange}
-            placeholder="TL-13-KM03"
+            placeholder="TL-03-KM04"
             className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
             required
+          />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Kawasan operasional
+          </label>
+          <select
+            name="kawasan"
+            value={form.kawasan}
+            onChange={handleChange}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          >
+            {KAWASAN_VALUES.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Koridor trayek (opsional)
+          </label>
+          <input
+            name="koridor_trayek"
+            value={form.koridor_trayek}
+            onChange={handleChange}
+            placeholder="Trayek T-3 Kepri / T-19 Papua"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
           />
         </div>
         <div>
@@ -162,7 +219,7 @@ export default function LogistikFormPage() {
             name="mmsi"
             value={form.mmsi}
             onChange={handleChange}
-            placeholder="525014389"
+            placeholder="525034102"
             className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
           />
         </div>
@@ -174,7 +231,7 @@ export default function LogistikFormPage() {
             name="nama_kapal"
             value={form.nama_kapal}
             onChange={handleChange}
-            placeholder="KM Logistik Nusantara 3"
+            placeholder="KM Logistik Nusantara 4"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             required
           />
@@ -185,9 +242,10 @@ export default function LogistikFormPage() {
           </label>
           <input
             name="rute_asal"
+            list="indonesia-ports-list"
             value={form.rute_asal}
             onChange={handleChange}
-            placeholder="Tenau (Kupang)"
+            placeholder="Tanjung Priok (Jakarta)"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             required
           />
@@ -198,9 +256,10 @@ export default function LogistikFormPage() {
           </label>
           <input
             name="pelabuhan_transit"
+            list="indonesia-ports-list"
             value={form.pelabuhan_transit}
             onChange={handleChange}
-            placeholder="Wini (TTU)"
+            placeholder="Kijang (Bintan)"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
           />
         </div>
@@ -210,11 +269,24 @@ export default function LogistikFormPage() {
           </label>
           <input
             name="rute_tujuan"
+            list="indonesia-ports-list"
             value={form.rute_tujuan}
             onChange={handleChange}
-            placeholder="Kalabahi (Alor)"
+            placeholder="Ranai (Natuna)"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             required
+          />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Lokasi perairan / selat
+          </label>
+          <input
+            name="lokasi_perairan"
+            value={form.lokasi_perairan}
+            onChange={handleChange}
+            placeholder="Laut Natuna Utara / Laut Banda"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
           />
         </div>
         <div>
@@ -229,6 +301,21 @@ export default function LogistikFormPage() {
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             required
           />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Status pelayaran
+          </label>
+          <select
+            name="status_pelayaran"
+            value={form.status_pelayaran}
+            onChange={handleChange}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          >
+            <option value="Berlayar">Berlayar</option>
+            <option value="Tertunda Cuaca">Tertunda Cuaca</option>
+            <option value="Bersandar">Bersandar</option>
+          </select>
         </div>
         <div className="sm:col-span-2">
           <label className="block mb-1 text-xs font-medium text-slate-700">
@@ -259,18 +346,18 @@ export default function LogistikFormPage() {
         </div>
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">
-            Status pelayaran
+            Progres (%)
           </label>
-          <select
-            name="status_pelayaran"
-            value={form.status_pelayaran}
+          <input
+            type="number"
+            min="0"
+            max="100"
+            name="persentase_progres"
+            value={form.persentase_progres}
             onChange={handleChange}
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-          >
-            <option value="Berlayar">Berlayar</option>
-            <option value="Tertunda Cuaca">Tertunda Cuaca</option>
-            <option value="Bersandar">Bersandar</option>
-          </select>
+            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
+            required
+          />
         </div>
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">
@@ -319,21 +406,6 @@ export default function LogistikFormPage() {
         </div>
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">
-            Progres (%)
-          </label>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            name="persentase_progres"
-            value={form.persentase_progres}
-            onChange={handleChange}
-            className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
-            required
-          />
-        </div>
-        <div>
-          <label className="block mb-1 text-xs font-medium text-slate-700">
             Latitude
           </label>
           <input
@@ -342,7 +414,7 @@ export default function LogistikFormPage() {
             name="latitude"
             value={form.latitude}
             onChange={handleChange}
-            placeholder="-8.520000"
+            placeholder="3.150000"
             className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
           />
         </div>
@@ -356,7 +428,7 @@ export default function LogistikFormPage() {
             name="longitude"
             value={form.longitude}
             onChange={handleChange}
-            placeholder="124.205000"
+            placeholder="107.620000"
             className="w-full px-3 py-2 text-sm tabular-nums bg-white border border-slate-300 rounded-md"
           />
         </div>

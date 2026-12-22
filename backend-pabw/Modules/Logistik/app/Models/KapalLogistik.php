@@ -12,11 +12,14 @@ class KapalLogistik extends Model
 
     protected $fillable = [
         'kode_kapal',
+        'kawasan',
         'mmsi',
         'nama_kapal',
+        'koridor_trayek',
         'rute_asal',
         'pelabuhan_transit',
         'rute_tujuan',
+        'lokasi_perairan',
         'muatan_utama',
         'kapasitas_ton',
         'eta_tiba',
@@ -41,6 +44,12 @@ class KapalLogistik extends Model
         'latitude' => 'float',
         'longitude' => 'float',
         'updated_by' => 'integer',
+    ];
+
+    public const KAWASAN_LIST = [
+        'Kawasan Barat',
+        'Kawasan Tengah',
+        'Kawasan Timur',
     ];
 
     public const STATUS_LIST = [

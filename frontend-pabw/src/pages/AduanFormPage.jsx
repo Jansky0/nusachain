@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { KAWASAN_VALUES } from "../utils/indonesiaRegions";
 
 const ACCEPTED_FILES = ".jpg,.jpeg,.png,.webp,.pdf";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -20,6 +21,8 @@ export default function AduanFormPage() {
 
   const [form, setForm] = useState({
     nama_pelapor: user?.name || "",
+    kawasan: "Kawasan Tengah",
+    provinsi: "",
     wilayah: "",
     lokasi_pasar: "",
     nama_komoditas: "",
@@ -57,6 +60,8 @@ export default function AduanFormPage() {
         if (!active) return;
         setForm({
           nama_pelapor: data.nama_pelapor || "",
+          kawasan: data.kawasan || "Kawasan Tengah",
+          provinsi: data.provinsi || "",
           wilayah: data.wilayah || "",
           lokasi_pasar: data.lokasi_pasar || "",
           nama_komoditas: data.nama_komoditas || "",
@@ -95,6 +100,9 @@ export default function AduanFormPage() {
         const matched = komoditasOptions.find((k) => k.nama_komoditas === value);
         if (matched) {
           if (!current.het_acuan) next.het_acuan = String(matched.het_resmi);
+          if (!current.provinsi && matched.provinsi) next.provinsi = matched.provinsi;
+          if (!current.wilayah && matched.wilayah) next.wilayah = matched.wilayah;
+          if (matched.kawasan) next.kawasan = matched.kawasan;
           next.komoditas_id = String(matched.id);
         }
       }
@@ -133,6 +141,8 @@ export default function AduanFormPage() {
 
     const formData = new FormData();
     formData.append("nama_pelapor", form.nama_pelapor);
+    formData.append("kawasan", form.kawasan);
+    if (form.provinsi) formData.append("provinsi", form.provinsi);
     formData.append("wilayah", form.wilayah);
     formData.append("lokasi_pasar", form.lokasi_pasar);
     formData.append("nama_komoditas", form.nama_komoditas);
@@ -212,13 +222,42 @@ export default function AduanFormPage() {
         </div>
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">
+            Kawasan
+          </label>
+          <select
+            name="kawasan"
+            value={form.kawasan}
+            onChange={handleChange}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          >
+            {KAWASAN_VALUES.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Provinsi
+          </label>
+          <input
+            name="provinsi"
+            value={form.provinsi}
+            onChange={handleChange}
+            placeholder="Kepulauan Riau / NTT / Maluku"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
             Wilayah
           </label>
           <input
             name="wilayah"
             value={form.wilayah}
             onChange={handleChange}
-            placeholder="Kalabahi (Alor)"
+            placeholder="Ranai (Natuna) / Kalabahi (Alor)"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             required
           />

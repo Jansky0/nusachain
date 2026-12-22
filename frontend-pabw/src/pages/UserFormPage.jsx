@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
+import { WILAYAH_KERJA_OPTIONS } from "../utils/indonesiaRegions";
 
 export default function UserFormPage() {
   const { id } = useParams();
@@ -13,6 +14,7 @@ export default function UserFormPage() {
     email: "",
     role: "logistik",
     instansi: "",
+    wilayah_kerja: "Nasional (Pusat)",
     is_active: true,
     password: "",
   });
@@ -34,6 +36,7 @@ export default function UserFormPage() {
           email: data.email || "",
           role: data.role || "logistik",
           instansi: data.instansi || "",
+          wilayah_kerja: data.wilayah_kerja || "Nasional (Pusat)",
           is_active: Boolean(data.is_active),
           password: "",
         });
@@ -69,6 +72,7 @@ export default function UserFormPage() {
       email: form.email,
       role: form.role,
       instansi: form.instansi || null,
+      wilayah_kerja: form.wilayah_kerja || "Nasional (Pusat)",
       is_active: form.is_active,
     };
     if (form.password) {
@@ -162,9 +166,26 @@ export default function UserFormPage() {
             name="instansi"
             value={form.instansi}
             onChange={handleChange}
-            placeholder="Dinas Perdagangan Kab. Alor"
+            placeholder="Perum BULOG / Dinas Perdagangan"
             className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
           />
+        </div>
+        <div>
+          <label className="block mb-1 text-xs font-medium text-slate-700">
+            Wilayah penugasan
+          </label>
+          <input
+            name="wilayah_kerja"
+            list="wilayah-kerja-list"
+            value={form.wilayah_kerja}
+            onChange={handleChange}
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+          />
+          <datalist id="wilayah-kerja-list">
+            {WILAYAH_KERJA_OPTIONS.map((w) => (
+              <option key={w} value={w} />
+            ))}
+          </datalist>
         </div>
         <div>
           <label className="block mb-1 text-xs font-medium text-slate-700">

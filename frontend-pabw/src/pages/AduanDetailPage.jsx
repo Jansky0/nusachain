@@ -160,7 +160,8 @@ export default function AduanDetailPage() {
               {aduan.nama_komoditas} - {aduan.lokasi_pasar}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Pelapor: {aduan.nama_pelapor} · {aduan.wilayah} ·{" "}
+              Pelapor: {aduan.nama_pelapor} · {aduan.wilayah}
+              {aduan.provinsi ? `, ${aduan.provinsi}` : ""} ({aduan.kawasan}) ·{" "}
               {formatDate(aduan.created_at, "long")}
             </p>
           </header>
@@ -202,6 +203,7 @@ export default function AduanDetailPage() {
           {aduan.komoditas?.nomor_sk_bapanas && (
             <div className="text-xs text-slate-500">
               Dasar regulasi: {aduan.komoditas.nomor_sk_bapanas}
+              {aduan.komoditas?.zona_het ? ` (${aduan.komoditas.zona_het})` : ""}
             </div>
           )}
 

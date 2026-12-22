@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { KAWASAN_VALUES } from "../utils/indonesiaRegions";
 
 const TODAY_TEXT = new Date().toLocaleDateString("id-ID", {
   day: "numeric",
@@ -12,16 +13,20 @@ export default function EwsDecisionModal({
   open,
   onClose,
   overview,
+  kawasan = "",
   onSuccess,
 }) {
   const { user } = useAuth();
+  const top = overview?.top_disparity;
   const [form, setForm] = useState({
-    wilayah: overview?.top_disparity?.wilayah || "Kalabahi (Alor)",
+    kawasan: kawasan || top?.kawasan || "Kawasan Tengah",
+    provinsi: top?.provinsi || "",
+    wilayah: top?.wilayah || "",
     level_krisis: overview?.ews_code || "SIAGA KRISIS 1",
     tindakan: "Operasi Pasar Murah",
-    komoditas_fokus: overview?.top_disparity?.nama_komoditas || "Beras Medium",
+    komoditas_fokus: top?.nama_komoditas || "Beras Medium",
     kuota_rekomendasi_ton: "12",
-    lokasi_intervensi: "Pasar Inpres Lipa Kalabahi",
+    lokasi_intervensi: top?.nama_gudang || (top?.wilayah ? `Pasar Rakyat ${top.wilayah}` : ""),
     catatan_keputusan:
       overview?.rekomendasi_otomatis ||
       "Rekomendasi operasi pasar murah guna menstabilkan harga pangan di atas HET.",
@@ -48,6 +53,8 @@ export default function EwsDecisionModal({
     setSubmitting(true);
 
     const formData = new FormData();
+    formData.append("kawasan", form.kawasan);
+    if (form.provinsi) formData.append("provinsi", form.provinsi);
     formData.append("wilayah", form.wilayah);
     formData.append("level_krisis", form.level_krisis);
     formData.append("tindakan", form.tindakan);
@@ -230,12 +237,42 @@ export default function EwsDecisionModal({
               </div>
               <div>
                 <label className="block mb-1 text-xs font-medium text-slate-700">
+                  Kawasan
+                </label>
+                <select
+                  name="kawasan"
+                  value={form.kawasan}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                >
+                  {KAWASAN_VALUES.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-medium text-slate-700">
+                  Provinsi (opsional)
+                </label>
+                <input
+                  name="provinsi"
+                  value={form.provinsi}
+                  onChange={handleChange}
+                  placeholder="Kepulauan Riau / NTT / Maluku"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-medium text-slate-700">
                   Wilayah
                 </label>
                 <input
                   name="wilayah"
                   value={form.wilayah}
                   onChange={handleChange}
+                  placeholder="Ranai (Natuna) / Kalabahi (Alor)"
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
                   required
                 />

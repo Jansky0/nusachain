@@ -16,11 +16,21 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CommandCenterApiController extends Controller
 {
-    public function overview(): JsonResponse
+    public function overview(Request $request): JsonResponse
     {
-        $kapals = KapalLogistik::query()->orderBy('eta_tiba')->get();
-        $komoditas = KomoditasHarga::query()->orderBy('ketahanan_hari')->get();
-        $aduans = AduanHarga::query()->get();
+        $kawasan = $request->string('kawasan')->trim()->toString();
+
+        $kapals = KapalLogistik::query()
+            ->when($kawasan !== '', fn ($q) => $q->where('kawasan', $kawasan))
+            ->orderBy('eta_tiba')
+            ->get();
+        $komoditas = KomoditasHarga::query()
+            ->when($kawasan !== '', fn ($q) => $q->where('kawasan', $kawasan))
+            ->orderBy('ketahanan_hari')
+            ->get();
+        $aduans = AduanHarga::query()
+            ->when($kawasan !== '', fn ($q) => $q->where('kawasan', $kawasan))
+            ->get();
 
         $kapalTertunda = $kapals->where('status_pelayaran', 'Tertunda Cuaca')->values();
         $kapalBerlayar = $kapals->where('status_pelayaran', 'Berlayar')->count();
@@ -30,39 +40,46 @@ class CommandCenterApiController extends Controller
         $totalStokTon = round((float) $komoditas->sum('stok_ton'), 1);
         $totalKapasitasTon = round((float) $komoditas->sum('kapasitas_gudang_ton'), 1);
         $topDisparitas = $komoditas->sortByDesc('persen_disparitas')->first();
-        $nextKapal = $kapals->firstWhere('rute_tujuan', 'Kalabahi (Alor)') ?? $kapals->first();
+        $nextKapal = $kapalTertunda->first() ?? $kapals->first();
+        $kritisItem = $komoditas->first();
 
-        $isSiaga1 = $ketahananTerendah < 4 && $kapalTertunda->count() > 0;
-        $isWaspada = $ketahananTerendah < 4 || $maxGelombang >= 2.5 || $kapalTertunda->count() > 0;
+        $scopeLabel = $kawasan !== '' ? $kawasan : 'Nasional';
+        $isSiaga1 = $komoditas->isNotEmpty() && $ketahananTerendah < 4 && $kapalTertunda->count() > 0;
+        $isWaspada = ($komoditas->isNotEmpty() && $ketahananTerendah < 4) || $maxGelombang >= 2.5 || $kapalTertunda->count() > 0;
 
         if ($isSiaga1) {
             $ewsLevel = 'siaga_1';
             $ewsCode = 'SIAGA KRISIS 1';
             $firstDelay = $kapalTertunda->first();
-            $ewsTitle = 'Siaga Krisis 1 · Ketahanan '.$ketahananTerendah.' Hari & Gelombang '.number_format($maxGelombang, 1).' m';
-            $ewsDescription = "{$firstDelay->nama_kapal} menuju {$firstDelay->rute_tujuan} tertahan cuaca. Stok penyangga kritis (< 4 hari).";
-            $rekomendasiOtomatis = 'Disarankan segera menerbitkan Operasi Pasar Murah SPHP (10–15 ton) di Kalabahi (Alor) atau mengalihkan pasokan darurat dari Depo Tenau (Kupang).';
+            $areaCuaca = $firstDelay->lokasi_perairan ?: $firstDelay->rute_tujuan;
+            $wilayahKritis = $kritisItem?->wilayah ?: $firstDelay->rute_tujuan;
+            $gudangKritis = $kritisItem?->nama_gudang ?: 'gudang penyangga wilayah';
+            $ewsTitle = "Siaga Krisis 1 ({$scopeLabel}) · Ketahanan {$ketahananTerendah} Hari & Gelombang ".number_format($maxGelombang, 1).' m';
+            $ewsDescription = "{$firstDelay->nama_kapal} menuju {$firstDelay->rute_tujuan} tertahan cuaca di {$areaCuaca}. Stok penyangga kritis (< 4 hari).";
+            $rekomendasiOtomatis = "Disarankan segera menerbitkan Operasi Pasar Murah SPHP (10-15 ton) di {$wilayahKritis} atau mengalihkan pasokan penyangga dari {$gudangKritis}.";
         } elseif ($isWaspada) {
             $ewsLevel = 'waspada';
             $ewsCode = 'WASPADA TINGKAT II';
-            $ewsTitle = 'Waspada Tingkat II · Gelombang '.number_format($maxGelombang, 1).' m';
+            $ewsTitle = "Waspada Tingkat II ({$scopeLabel}) · Gelombang ".number_format($maxGelombang, 1).' m';
             $ewsDescription = 'Terdapat potensi hambatan cuaca atau stok wilayah mendekati ambang batas aman 4 hari.';
-            $rekomendasiOtomatis = 'Tingkatkan pemantauan telemetri AIS kapal pengumpan dan siapkan opsi operasi pasar bila gelombang bertahan > 48 jam.';
+            $rekomendasiOtomatis = 'Tingkatkan pemantauan posisi kapal pengumpan dan siapkan opsi operasi pasar bila gelombang bertahan > 48 jam.';
         } else {
             $ewsLevel = 'normal';
             $ewsCode = 'NORMAL';
-            $ewsTitle = 'Status Logistik Normal · Pelayaran Lancar';
+            $ewsTitle = "Status Logistik Normal ({$scopeLabel}) · Pelayaran Lancar";
             $ewsDescription = 'Seluruh kapal logistik Tol Laut berlayar sesuai jadwal dan stok wilayah dalam batas aman.';
             $rekomendasiOtomatis = 'Pertahankan jadwal pemantauan rutin harian dan verifikasi harga pasar mingguan.';
         }
 
         $recentLogs = PeringatanKrisisLog::query()
-            ->with('user:id,name,role,instansi')
+            ->with('user:id,name,role,instansi,wilayah_kerja')
+            ->when($kawasan !== '', fn ($q) => $q->where('kawasan', $kawasan))
             ->latest()
             ->take(5)
             ->get();
 
         return response()->json([
+            'kawasan_aktif' => $kawasan !== '' ? $kawasan : 'Seluruh Indonesia',
             'ews_level' => $ewsLevel,
             'ews_code' => $ewsCode,
             'ews_title' => $ewsTitle,
@@ -87,10 +104,13 @@ class CommandCenterApiController extends Controller
         ]);
     }
 
-    public function ewsIndex(): JsonResponse
+    public function ewsIndex(Request $request): JsonResponse
     {
+        $kawasan = $request->string('kawasan')->trim()->toString();
+
         $logs = PeringatanKrisisLog::query()
-            ->with('user:id,name,role,instansi')
+            ->with('user:id,name,role,instansi,wilayah_kerja')
+            ->when($kawasan !== '', fn ($q) => $q->where('kawasan', $kawasan))
             ->latest()
             ->get();
 
@@ -100,6 +120,8 @@ class CommandCenterApiController extends Controller
     public function ewsStore(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'kawasan' => ['sometimes', 'nullable', Rule::in(KomoditasHarga::KAWASAN_LIST)],
+            'provinsi' => ['sometimes', 'nullable', 'string', 'max:80'],
             'wilayah' => ['required', 'string', 'max:100'],
             'level_krisis' => ['required', 'string', 'max:50'],
             'tindakan' => ['required', Rule::in(PeringatanKrisisLog::TINDAKAN_LIST)],
@@ -115,8 +137,14 @@ class CommandCenterApiController extends Controller
             'dokumen.mimes' => 'Format dokumen harus PDF, JPG, JPEG, PNG, atau WEBP.',
         ]);
 
+        $matchedKomoditas = KomoditasHarga::query()
+            ->where('wilayah', $validated['wilayah'])
+            ->first();
+
         $data = [
             'user_id' => $request->user()->id,
+            'kawasan' => $validated['kawasan'] ?? $matchedKomoditas?->kawasan ?? 'Kawasan Tengah',
+            'provinsi' => $validated['provinsi'] ?? $matchedKomoditas?->provinsi,
             'wilayah' => $validated['wilayah'],
             'level_krisis' => $validated['level_krisis'],
             'tindakan' => $validated['tindakan'],
@@ -132,13 +160,14 @@ class CommandCenterApiController extends Controller
             $data['dokumen_nama'] = $file->getClientOriginalName();
         }
 
-        $log = PeringatanKrisisLog::create($data)->load('user:id,name,role,instansi');
+        $log = PeringatanKrisisLog::create($data)->load('user:id,name,role,instansi,wilayah_kerja');
 
         if ($request->boolean('publikasikan_berita') && $log->tindakan === 'Operasi Pasar Murah') {
             $lokasi = $log->lokasi_intervensi ?: $log->wilayah;
             BeritaLaporan::create([
                 'judul' => "Rekomendasi Operasi Pasar Murah {$log->komoditas_fokus} di {$lokasi}",
                 'kategori' => 'Operasi Pasar',
+                'kawasan' => $log->kawasan,
                 'wilayah' => $log->wilayah,
                 'ringkasan' => "Satgas Pangan menerbitkan kuota {$log->kuota_rekomendasi_ton} ton {$log->komoditas_fokus} merespons status {$log->level_krisis}.",
                 'isi_lengkap' => $log->catatan_keputusan,
@@ -169,6 +198,7 @@ class CommandCenterApiController extends Controller
         $validated = $request->validate([
             'judul' => ['required', 'string', 'max:200'],
             'kategori' => ['required', 'string', 'max:60'],
+            'kawasan' => ['sometimes', 'nullable', Rule::in(KomoditasHarga::KAWASAN_LIST)],
             'wilayah' => ['required', 'string', 'max:100'],
             'ringkasan' => ['required', 'string', 'max:500'],
             'isi_lengkap' => ['required', 'string', 'max:5000'],
@@ -179,6 +209,9 @@ class CommandCenterApiController extends Controller
             'tanggal_terbit' => ['nullable', 'date'],
         ]);
 
+        $validated['kawasan'] = $validated['kawasan']
+            ?? KomoditasHarga::where('wilayah', $validated['wilayah'])->value('kawasan')
+            ?? 'Kawasan Tengah';
         $validated['jumlah_aduan_terkait'] = $validated['jumlah_aduan_terkait'] ?? 0;
         $validated['sumber'] = $validated['sumber'] ?: ($request->user()->instansi ?: 'Disperindag & Satgas Pangan');
         $validated['tanggal_terbit'] = $validated['tanggal_terbit'] ?? now()->toDateString();
@@ -198,6 +231,7 @@ class CommandCenterApiController extends Controller
         $validated = $request->validate([
             'judul' => ['sometimes', 'required', 'string', 'max:200'],
             'kategori' => ['sometimes', 'required', 'string', 'max:60'],
+            'kawasan' => ['sometimes', 'nullable', Rule::in(KomoditasHarga::KAWASAN_LIST)],
             'wilayah' => ['sometimes', 'required', 'string', 'max:100'],
             'ringkasan' => ['sometimes', 'required', 'string', 'max:500'],
             'isi_lengkap' => ['sometimes', 'required', 'string', 'max:5000'],

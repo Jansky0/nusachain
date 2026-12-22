@@ -16,6 +16,7 @@ class StoreUserRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', Rule::enum(UserRole::class)],
             'instansi' => ['nullable', 'string', 'max:120'],
+            'wilayah_kerja' => ['sometimes', 'nullable', 'string', 'max:100'],
             'is_active' => ['sometimes', 'boolean'],
             'password' => ['required', 'string', 'min:8'],
         ];

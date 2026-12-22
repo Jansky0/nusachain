@@ -3,11 +3,19 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { formatDate, formatRupiah, stokStatusBadge } from "../utils/format";
+import {
+  KAWASAN_OPTIONS,
+  KAWASAN_VALUES,
+  ZONA_HET_OPTIONS,
+  defaultKawasanFromUser,
+  zonaBadgeStyle,
+} from "../utils/indonesiaRegions";
 
 const EMPTY_BERITA = {
   judul: "",
   kategori: "Operasi Pasar",
-  wilayah: "Kalabahi (Alor)",
+  kawasan: "Kawasan Tengah",
+  wilayah: "",
   ringkasan: "",
   isi_lengkap: "",
   dampak_sebelum: "",
@@ -16,12 +24,14 @@ const EMPTY_BERITA = {
 };
 
 export default function KomoditasPage() {
-  const { canManageDisperindag } = useAuth();
+  const { user, canManageDisperindag } = useAuth();
   const [activeTab, setActiveTab] = useState("komoditas");
 
   const [items, setItems] = useState([]);
   const [beritas, setBeritas] = useState([]);
   const [search, setSearch] = useState("");
+  const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
+  const [zonaHet, setZonaHet] = useState("");
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -39,11 +49,14 @@ export default function KomoditasPage() {
       try {
         const params = new URLSearchParams();
         if (search.trim()) params.set("search", search.trim());
+        if (kawasan) params.set("kawasan", kawasan);
+        if (zonaHet) params.set("zona_het", zonaHet);
         if (status) params.set("status", status);
         const query = params.toString() ? `?${params.toString()}` : "";
+        const beritaQuery = kawasan ? `?kawasan=${encodeURIComponent(kawasan)}` : "";
         const [komRes, berRes] = await Promise.all([
           apiRequest(`/komoditas${query}`),
-          apiRequest("/berita"),
+          apiRequest(`/berita${beritaQuery}`),
         ]);
         if (!active) return;
         setItems(Array.isArray(komRes) ? komRes : []);
@@ -62,7 +75,7 @@ export default function KomoditasPage() {
     return () => {
       active = false;
     };
-  }, [search, status, reloadKey]);
+  }, [search, kawasan, zonaHet, status, reloadKey]);
 
   async function handleDeleteKomoditas(item) {
     const confirmed = window.confirm(
@@ -200,9 +213,32 @@ export default function KomoditasPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari komoditas, wilayah, atau nomor SK..."
-              className="flex-1 min-w-[240px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              placeholder="Cari komoditas, provinsi, wilayah, atau nomor SK..."
+              className="flex-1 min-w-[220px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
             />
+            <select
+              value={kawasan}
+              onChange={(e) => setKawasan(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            >
+              {KAWASAN_OPTIONS.map((opt) => (
+                <option key={opt.value || "all"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={zonaHet}
+              onChange={(e) => setZonaHet(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            >
+              <option value="">Semua zona HET</option>
+              {ZONA_HET_OPTIONS.map((z) => (
+                <option key={z.value} value={z.value}>
+                  {z.value}
+                </option>
+              ))}
+            </select>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
@@ -254,14 +290,23 @@ export default function KomoditasPage() {
                     items.map((item) => (
                       <tr key={item.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
-                          <div className="font-medium text-slate-900">
-                            {item.nama_komoditas}{" "}
-                            <span className="text-xs font-normal text-slate-500">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-slate-900">
+                              {item.nama_komoditas}
+                            </span>
+                            <span className="text-xs text-slate-500">
                               /{item.satuan}
+                            </span>
+                            <span
+                              className={`text-[11px] font-medium px-1.5 py-0.5 rounded border ${zonaBadgeStyle(
+                                item.zona_het,
+                              )}`}
+                            >
+                              {item.zona_het}
                             </span>
                           </div>
                           <div className="text-xs text-slate-500">
-                            {item.wilayah} · {item.nama_gudang}
+                            {item.wilayah} · {item.provinsi} · {item.nama_gudang}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600 max-w-[220px]">
@@ -364,6 +409,24 @@ export default function KomoditasPage() {
               </div>
               <div>
                 <label className="block mb-1 text-xs font-medium text-slate-700">
+                  Kawasan
+                </label>
+                <select
+                  value={beritaForm.kawasan}
+                  onChange={(e) =>
+                    setBeritaForm((c) => ({ ...c, kawasan: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                >
+                  {KAWASAN_VALUES.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-medium text-slate-700">
                   Wilayah
                 </label>
                 <input
@@ -371,6 +434,7 @@ export default function KomoditasPage() {
                   onChange={(e) =>
                     setBeritaForm((c) => ({ ...c, wilayah: e.target.value }))
                   }
+                  placeholder="Ranai (Natuna) / Saumlaki (Maluku)"
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
                   required
                 />
@@ -451,8 +515,10 @@ export default function KomoditasPage() {
             {beritas.map((b) => (
               <article key={b.id} className="p-4 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-slate-700">{b.kategori}</span>
+                    <span>·</span>
+                    <span>{b.kawasan}</span>
                     <span>·</span>
                     <span>{b.wilayah}</span>
                     <span>·</span>

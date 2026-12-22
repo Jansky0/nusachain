@@ -134,6 +134,7 @@ export default function UsersPage() {
               <tr>
                 <th className="px-4 py-3">Nama &amp; NIP</th>
                 <th className="px-4 py-3">Email &amp; instansi</th>
+                <th className="px-4 py-3">Wilayah kerja</th>
                 <th className="px-4 py-3">Peran</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Aksi</th>
@@ -142,13 +143,13 @@ export default function UsersPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                     Memuat daftar petugas...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                     Tidak ada akun petugas yang cocok.
                   </td>
                 </tr>
@@ -175,6 +176,9 @@ export default function UsersPage() {
                         <div className="text-xs text-slate-500">
                           {u.instansi || "-"}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-700">
+                        {u.wilayah_kerja || "Nasional (Pusat)"}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span

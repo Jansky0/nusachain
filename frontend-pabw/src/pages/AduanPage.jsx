@@ -3,6 +3,10 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { aduanStatusBadge, formatRupiah } from "../utils/format";
+import {
+  KAWASAN_OPTIONS,
+  defaultKawasanFromUser,
+} from "../utils/indonesiaRegions";
 
 const STATUS_OPTIONS = [
   "Menunggu Verifikasi",
@@ -12,9 +16,10 @@ const STATUS_OPTIONS = [
 ];
 
 export default function AduanPage() {
-  const { canManageDisperindag } = useAuth();
+  const { user, canManageDisperindag } = useAuth();
   const [aduans, setAduans] = useState([]);
   const [search, setSearch] = useState("");
+  const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,6 +33,7 @@ export default function AduanPage() {
       try {
         const params = new URLSearchParams();
         if (search.trim()) params.set("search", search.trim());
+        if (kawasan) params.set("kawasan", kawasan);
         if (status) params.set("status", status);
         const query = params.toString() ? `?${params.toString()}` : "";
         const data = await apiRequest(`/aduan${query}`);
@@ -47,7 +53,7 @@ export default function AduanPage() {
     return () => {
       active = false;
     };
-  }, [search, status, reloadKey]);
+  }, [search, kawasan, status, reloadKey]);
 
   async function handleDelete(item) {
     const confirmed = window.confirm(
@@ -106,9 +112,20 @@ export default function AduanPage() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari kode tiket (#NC-0001), pelapor, pasar, atau komoditas..."
+          placeholder="Cari kode tiket (#NC-0001), pelapor, pasar, atau provinsi..."
           className="flex-1 min-w-[240px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-hidden focus:ring-2 focus:ring-primary-600/20 focus:border-primary-600"
         />
+        <select
+          value={kawasan}
+          onChange={(e) => setKawasan(e.target.value)}
+          className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+        >
+          {KAWASAN_OPTIONS.map((opt) => (
+            <option key={opt.value || "all"} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
@@ -164,6 +181,7 @@ export default function AduanPage() {
                         </div>
                         <div className="text-xs text-slate-500">
                           {row.nama_pelapor} · {row.wilayah}
+                          {row.provinsi ? `, ${row.provinsi}` : ""} ({row.kawasan})
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-800">

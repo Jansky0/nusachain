@@ -6,8 +6,8 @@ import { roleLabel } from "../utils/format";
 function navItemClass({ isActive }) {
   return `px-3 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
     isActive
-      ? "bg-slate-100 text-slate-900"
-      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+      ? "bg-white/15 text-white"
+      : "text-sky-100/85 hover:bg-white/10 hover:text-white"
   }`;
 }
 
@@ -25,11 +25,11 @@ export default function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-slate-200 no-print">
+    <header className="sticky top-0 z-50 bg-[#0c4a6e] text-white border-b border-sky-950 shadow-xs no-print">
       <nav className="max-w-screen-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6 min-w-0">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
-            <span className="w-7 h-7 rounded-md bg-primary-700 text-white inline-flex items-center justify-center">
+          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+            <span className="w-7 h-7 rounded-md bg-white/15 border border-white/20 text-white inline-flex items-center justify-center">
               <svg
                 className="w-4 h-4"
                 fill="none"
@@ -44,9 +44,14 @@ export default function Navbar() {
                 />
               </svg>
             </span>
-            <span className="text-sm font-semibold text-slate-900 tracking-tight">
-              NusaChain
-            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-semibold text-white tracking-tight">
+                NusaChain
+              </span>
+              <span className="hidden xl:inline text-xs text-sky-200">
+                Logistik &amp; Pangan Nasional
+              </span>
+            </div>
           </Link>
 
           <div className="hidden lg:flex items-center gap-1">
@@ -73,18 +78,20 @@ export default function Navbar() {
           </div>
         </div>
 
-        <div className="hidden lg:flex items-center gap-4 shrink-0">
-          <div className="text-xs text-slate-600">
-            <span className="font-medium text-slate-900">
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
+          <div className="text-xs text-sky-100 text-right leading-tight">
+            <div className="font-medium text-white">
               {user?.name || "Petugas"}
-            </span>
-            <span className="mx-1.5 text-slate-300">|</span>
-            <span>{roleLabel(user?.role)}</span>
+            </div>
+            <div className="text-sky-200">
+              {roleLabel(user?.role)}
+              {user?.wilayah_kerja ? ` · ${user.wilayah_kerja}` : ""}
+            </div>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="text-xs font-medium text-slate-600 hover:text-red-600 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-red-600 text-white text-xs font-medium transition-colors cursor-pointer"
           >
             Keluar
           </button>
@@ -93,7 +100,7 @@ export default function Navbar() {
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
-          className="lg:hidden p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+          className="lg:hidden p-2 rounded-md border border-white/20 text-white hover:bg-white/10 cursor-pointer"
           aria-label="Menu"
         >
           <svg
@@ -121,12 +128,13 @@ export default function Navbar() {
       </nav>
 
       {menuOpen && (
-        <div className="lg:hidden px-4 pb-3 pt-2 border-t border-slate-200 bg-white flex flex-col gap-1">
-          <div className="px-3 py-2 mb-1 text-xs text-slate-600 bg-slate-50 rounded-md border border-slate-200">
-            <div className="font-medium text-slate-900">{user?.name}</div>
-            <div>
+        <div className="lg:hidden px-4 pb-3 pt-2 border-t border-sky-800 bg-[#0c4a6e] flex flex-col gap-1">
+          <div className="px-3 py-2 mb-1 text-xs text-sky-100 bg-white/10 rounded-md border border-white/15">
+            <div className="font-medium text-white">{user?.name}</div>
+            <div className="text-sky-200">
               {roleLabel(user?.role)}
-              {user?.nip ? ` · ${user.nip}` : ""}
+              {user?.wilayah_kerja ? ` · ${user.wilayah_kerja}` : ""}
+              {user?.nip ? ` · NIP ${user.nip}` : ""}
             </div>
           </div>
           <NavLink to="/" end className={navItemClass} onClick={() => setMenuOpen(false)}>
@@ -152,7 +160,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={handleLogout}
-            className="mt-1 px-3 py-1.5 rounded-md text-left text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+            className="mt-1 px-3 py-1.5 rounded-md text-left text-sm font-medium text-red-200 hover:bg-red-600/30 cursor-pointer"
           >
             Keluar
           </button>

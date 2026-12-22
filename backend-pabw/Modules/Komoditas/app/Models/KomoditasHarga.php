@@ -13,9 +13,12 @@ class KomoditasHarga extends Model
     protected $fillable = [
         'nama_komoditas',
         'satuan',
+        'kawasan',
+        'provinsi',
         'wilayah',
         'nama_gudang',
         'het_resmi',
+        'zona_het',
         'nomor_sk_bapanas',
         'harga_pasar',
         'stok_ton',
@@ -40,6 +43,18 @@ class KomoditasHarga extends Model
         'selisih_het',
         'persen_disparitas',
         'persen_isi_gudang',
+    ];
+
+    public const KAWASAN_LIST = [
+        'Kawasan Barat',
+        'Kawasan Tengah',
+        'Kawasan Timur',
+    ];
+
+    public const ZONA_HET_LIST = [
+        'Zona 1',
+        'Zona 2',
+        'Zona 3',
     ];
 
     public const STATUS_LIST = [

@@ -27,6 +27,7 @@ class User extends Authenticatable
         'email',
         'role',
         'instansi',
+        'wilayah_kerja',
         'is_active',
         'password',
     ];
@@ -48,7 +49,15 @@ class User extends Authenticatable
      */
     protected $attributes = [
         'role' => 'logistik',
+        'wilayah_kerja' => 'Nasional (Pusat)',
         'is_active' => true,
+    ];
+
+    public const WILAYAH_KERJA_LIST = [
+        'Nasional (Pusat)',
+        'Kawasan Barat',
+        'Kawasan Tengah',
+        'Kawasan Timur',
     ];
 
     /**
@@ -117,6 +126,7 @@ class User extends Authenticatable
             'role' => $this->role->value,
             'role_label' => $this->role->label(),
             'instansi' => $this->instansi,
+            'wilayah_kerja' => $this->wilayah_kerja ?? 'Nasional (Pusat)',
             'is_active' => (bool) $this->is_active,
         ];
     }

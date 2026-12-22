@@ -20,6 +20,7 @@ class AduanHargaController extends Controller
     {
         $search = $request->string('search')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
+        $kawasan = $request->string('kawasan')->trim()->toString();
 
         $rows = AduanHarga::query()
             ->with(['user:id,name,email,role', 'verifier:id,name,role'])
@@ -31,6 +32,8 @@ class AduanHargaController extends Controller
 
                 $query->where(function ($q) use ($search, $normalizedId) {
                     $q->where('nama_pelapor', 'like', "%{$search}%")
+                        ->orWhere('kawasan', 'like', "%{$search}%")
+                        ->orWhere('provinsi', 'like', "%{$search}%")
                         ->orWhere('wilayah', 'like', "%{$search}%")
                         ->orWhere('lokasi_pasar', 'like', "%{$search}%")
                         ->orWhere('nama_komoditas', 'like', "%{$search}%");
@@ -41,6 +44,7 @@ class AduanHargaController extends Controller
                 });
             })
             ->when($status !== '', fn ($query) => $query->where('status_verifikasi', $status))
+            ->when($kawasan !== '', fn ($query) => $query->where('kawasan', $kawasan))
             ->latest()
             ->get();
 
@@ -52,7 +56,7 @@ class AduanHargaController extends Controller
         $aduan = $this->findAduan($id)->load([
             'user:id,name,email,role',
             'verifier:id,name,role,instansi',
-            'komoditas:id,nama_komoditas,wilayah,het_resmi,nomor_sk_bapanas,harga_pasar,satuan',
+            'komoditas:id,nama_komoditas,kawasan,provinsi,wilayah,het_resmi,zona_het,nomor_sk_bapanas,harga_pasar,satuan',
         ]);
 
         return response()->json($aduan);
@@ -77,11 +81,21 @@ class AduanHargaController extends Controller
             $data['verified_at'] = now();
         }
 
-        if (empty($data['komoditas_id'])) {
-            $data['komoditas_id'] = KomoditasHarga::query()
+        $matchedKomoditas = null;
+        if (! empty($data['komoditas_id'])) {
+            $matchedKomoditas = KomoditasHarga::find($data['komoditas_id']);
+        } else {
+            $matchedKomoditas = KomoditasHarga::query()
+                ->where('wilayah', $data['wilayah'])
                 ->where('nama_komoditas', $data['nama_komoditas'])
-                ->value('id');
+                ->first()
+                ?? KomoditasHarga::query()->where('wilayah', $data['wilayah'])->first()
+                ?? KomoditasHarga::query()->where('nama_komoditas', $data['nama_komoditas'])->first();
+            $data['komoditas_id'] = $matchedKomoditas?->id;
         }
+
+        $data['kawasan'] = $data['kawasan'] ?? $matchedKomoditas?->kawasan ?? 'Kawasan Tengah';
+        $data['provinsi'] = $data['provinsi'] ?? $matchedKomoditas?->provinsi;
 
         if ($request->hasFile('foto_bukti')) {
             $data = [...$data, ...$this->storeFile($request->file('foto_bukti'))];
@@ -98,9 +112,15 @@ class AduanHargaController extends Controller
         $data = $request->safe()->except(['foto_bukti', 'remove_foto', 'publikasikan_berita']);
 
         if (array_key_exists('nama_komoditas', $data) && empty($data['komoditas_id'])) {
-            $data['komoditas_id'] = KomoditasHarga::query()
+            $targetWilayah = $data['wilayah'] ?? $aduan->wilayah;
+            $matchedKomoditas = KomoditasHarga::query()
+                ->where('wilayah', $targetWilayah)
                 ->where('nama_komoditas', $data['nama_komoditas'])
-                ->value('id');
+                ->first()
+                ?? KomoditasHarga::query()->where('nama_komoditas', $data['nama_komoditas'])->first();
+            $data['komoditas_id'] = $matchedKomoditas?->id;
+            $data['kawasan'] = $data['kawasan'] ?? $matchedKomoditas?->kawasan ?? $aduan->kawasan;
+            $data['provinsi'] = $data['provinsi'] ?? $matchedKomoditas?->provinsi ?? $aduan->provinsi;
         }
 
         if (
@@ -129,6 +149,7 @@ class AduanHargaController extends Controller
             BeritaLaporan::create([
                 'judul' => "Tindak Lanjut Tiket {$fresh->kode_tiket}: {$fresh->nama_komoditas} di {$fresh->lokasi_pasar}",
                 'kategori' => 'Tindak Lanjut',
+                'kawasan' => $fresh->kawasan ?? 'Kawasan Tengah',
                 'wilayah' => $fresh->wilayah,
                 'ringkasan' => $fresh->catatan_disposisi ?: "Aduan warga {$fresh->kode_tiket} telah diverifikasi petugas Disperindag.",
                 'isi_lengkap' => ($fresh->catatan_disposisi ?: 'Laporan diverifikasi petugas lapangan.')." Harga temuan: Rp ".number_format($fresh->harga_dilaporkan, 0, ',', '.').' dibanding HET acuan Rp '.number_format($fresh->het_acuan, 0, ',', '.').'.',

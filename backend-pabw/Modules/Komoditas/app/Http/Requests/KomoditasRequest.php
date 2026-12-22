@@ -21,9 +21,12 @@ class KomoditasRequest extends FormRequest
         return [
             'nama_komoditas' => [...$req, 'string', 'max:120'],
             'satuan' => [...$req, 'string', 'max:20'],
+            'kawasan' => ['sometimes', 'nullable', Rule::in(KomoditasHarga::KAWASAN_LIST)],
+            'provinsi' => ['sometimes', 'nullable', 'string', 'max:80'],
             'wilayah' => [...$req, 'string', 'max:100'],
             'nama_gudang' => ['sometimes', 'nullable', 'string', 'max:120'],
             'het_resmi' => [...$req, 'integer', 'min:100'],
+            'zona_het' => ['sometimes', 'nullable', Rule::in(KomoditasHarga::ZONA_HET_LIST)],
             'nomor_sk_bapanas' => ['sometimes', 'nullable', 'string', 'max:120'],
             'harga_pasar' => [...$req, 'integer', 'min:100'],
             'stok_ton' => [...$req, 'numeric', 'min:0'],

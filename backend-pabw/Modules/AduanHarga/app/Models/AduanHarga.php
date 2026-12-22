@@ -15,6 +15,8 @@ class AduanHarga extends Model
         'user_id',
         'komoditas_id',
         'nama_pelapor',
+        'kawasan',
+        'provinsi',
         'wilayah',
         'lokasi_pasar',
         'nama_komoditas',

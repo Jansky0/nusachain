@@ -56,7 +56,8 @@ class NusaChainApiTest extends TestCase
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/auth/me')
             ->assertOk()
-            ->assertJsonPath('nip', '199411022019021007');
+            ->assertJsonPath('nip', '199411022019021007')
+            ->assertJsonPath('wilayah_kerja', 'Nasional (Pusat)');
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/auth/logout')
@@ -211,13 +212,33 @@ class NusaChainApiTest extends TestCase
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/command-center')
             ->assertOk()
+            ->assertJsonPath('kawasan_aktif', 'Seluruh Indonesia')
             ->assertJsonPath('ews_level', 'siaga_1')
+            ->assertJsonPath('total_kapal', 8)
             ->assertJsonStructure(['ews_code', 'max_gelombang', 'total_kapal', 'recent_ews_logs']);
+
+        // Filter regional kawasan (Barat, Tengah, Timur) dan zona_het Bapanas
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/command-center?kawasan=Kawasan%20Barat')
+            ->assertOk()
+            ->assertJsonPath('kawasan_aktif', 'Kawasan Barat')
+            ->assertJsonPath('total_kapal', 2);
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/logistik?kawasan=Kawasan%20Timur')
+            ->assertOk()
+            ->assertJsonCount(3);
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/komoditas?zona_het=Zona%203')
+            ->assertOk()
+            ->assertJsonCount(3);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/users')
             ->assertOk()
-            ->assertJsonCount(4);
+            ->assertJsonCount(5)
+            ->assertJsonFragment(['email' => 'timur@nusachain.id', 'wilayah_kerja' => 'Kawasan Timur']);
 
         // Admin tidak boleh menghapus akunnya sendiri
         $this->withHeader('Authorization', "Bearer {$token}")
