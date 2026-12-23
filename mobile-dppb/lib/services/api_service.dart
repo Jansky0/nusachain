@@ -7,6 +7,9 @@ class ApiService extends ChangeNotifier {
   String _baseUrl;
   bool isOffline = false;
   bool isLoading = false;
+  String? lastError;
+  DateTime? lastSyncedAt;
+  String? activeKawasan;
 
   DashboardSummary? summary;
   List<KapalLogistik> kapals = [];
@@ -40,11 +43,22 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshAll() async {
+  Future<void> refreshAll({String? kawasan}) async {
+    if (kawasan != null) {
+      final normalized = kawasan.trim();
+      activeKawasan =
+          (normalized.isEmpty || normalized == 'Semua Wilayah') ? null : normalized;
+    }
+
+    final query = (activeKawasan != null && activeKawasan!.isNotEmpty)
+        ? '?kawasan=${Uri.encodeQueryComponent(activeKawasan!)}'
+        : '';
+
     if (kIsWeb &&
         Uri.base.host != '127.0.0.1' &&
         Uri.base.host != 'localhost' &&
         _baseUrl.contains('127.0.0.1')) {
+      lastError = 'Tidak dapat terhubung ke $_baseUrl dari host web ini (mode offline aktif).';
       _fallbackToOffline();
       isLoading = false;
       notifyListeners();
@@ -55,22 +69,24 @@ class ApiService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      var loaded = await _fetchFrom(_baseUrl);
+      var loaded = await _fetchFrom(_baseUrl, query);
       if (!loaded &&
           !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.android &&
           _baseUrl == 'http://127.0.0.1:8000/api/v1') {
         const emulatorUrl = 'http://10.0.2.2:8000/api/v1';
-        loaded = await _fetchFrom(emulatorUrl);
+        loaded = await _fetchFrom(emulatorUrl, query);
         if (loaded) {
           _baseUrl = emulatorUrl;
         }
       }
 
       if (!loaded) {
+        lastError = 'Tidak dapat terhubung ke $_baseUrl (mode offline aktif).';
         _fallbackToOffline();
       }
     } catch (_) {
+      lastError = 'Tidak dapat terhubung ke $_baseUrl (mode offline aktif).';
       _fallbackToOffline();
     } finally {
       isLoading = false;
@@ -78,14 +94,14 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  Future<bool> _fetchFrom(String targetUrl) async {
+  Future<bool> _fetchFrom(String targetUrl, String query) async {
     try {
       final responses = await Future.wait([
-        http.get(Uri.parse('$targetUrl/summary')).timeout(const Duration(seconds: 3)),
-        http.get(Uri.parse('$targetUrl/logistik')).timeout(const Duration(seconds: 3)),
-        http.get(Uri.parse('$targetUrl/komoditas')).timeout(const Duration(seconds: 3)),
-        http.get(Uri.parse('$targetUrl/aduan')).timeout(const Duration(seconds: 3)),
-        http.get(Uri.parse('$targetUrl/berita')).timeout(const Duration(seconds: 3)),
+        http.get(Uri.parse('$targetUrl/summary$query')).timeout(const Duration(seconds: 3)),
+        http.get(Uri.parse('$targetUrl/logistik$query')).timeout(const Duration(seconds: 3)),
+        http.get(Uri.parse('$targetUrl/komoditas$query')).timeout(const Duration(seconds: 3)),
+        http.get(Uri.parse('$targetUrl/aduan$query')).timeout(const Duration(seconds: 3)),
+        http.get(Uri.parse('$targetUrl/berita$query')).timeout(const Duration(seconds: 3)),
       ]);
 
       if (responses.every((r) => r.statusCode == 200)) {
@@ -105,6 +121,8 @@ class ApiService extends ChangeNotifier {
             .map((e) => BeritaLaporan.fromJson(e as Map<String, dynamic>))
             .toList();
         isOffline = false;
+        lastError = null;
+        lastSyncedAt = DateTime.now();
         return true;
       }
     } catch (_) {
@@ -120,9 +138,23 @@ class ApiService extends ChangeNotifier {
     required String namaKomoditas,
     required int hargaDilaporkan,
     required int hetAcuan,
+    String? kawasan,
     String? keterangan,
   }) async {
     try {
+      final payload = <String, dynamic>{
+        'nama_pelapor': namaPelapor,
+        'wilayah': wilayah,
+        'lokasi_pasar': lokasiPasar,
+        'nama_komoditas': namaKomoditas,
+        'harga_dilaporkan': hargaDilaporkan,
+        'het_acuan': hetAcuan,
+        'keterangan': keterangan,
+      };
+      if (kawasan != null && kawasan.trim().isNotEmpty) {
+        payload['kawasan'] = kawasan.trim();
+      }
+
       final response = await http
           .post(
             Uri.parse('$_baseUrl/aduan'),
@@ -130,19 +162,12 @@ class ApiService extends ChangeNotifier {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
-            body: jsonEncode({
-              'nama_pelapor': namaPelapor,
-              'wilayah': wilayah,
-              'lokasi_pasar': lokasiPasar,
-              'nama_komoditas': namaKomoditas,
-              'harga_dilaporkan': hargaDilaporkan,
-              'het_acuan': hetAcuan,
-              'keterangan': keterangan,
-            }),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 4));
 
       if (response.statusCode == 201 || response.statusCode == 200) {
+        lastError = null;
         await refreshAll();
         return true;
       }
@@ -150,9 +175,16 @@ class ApiService extends ChangeNotifier {
       // Fall through to offline local save so field demos never fail.
     }
 
+    final resolvedKawasan =
+        (kawasan != null && kawasan.trim().isNotEmpty)
+            ? kawasan.trim()
+            : (activeKawasan ?? 'Kawasan Tengah');
+    final nowId = DateTime.now().millisecondsSinceEpoch;
     final localItem = AduanHarga(
-      id: DateTime.now().millisecondsSinceEpoch,
+      id: nowId,
+      kodeTiket: '#NC-${nowId % 100000}',
       namaPelapor: namaPelapor,
+      kawasan: resolvedKawasan,
       wilayah: wilayah,
       lokasiPasar: lokasiPasar,
       namaKomoditas: namaKomoditas,
@@ -162,6 +194,7 @@ class ApiService extends ChangeNotifier {
       statusVerifikasi: 'Menunggu Verifikasi (Tersimpan Lokal)',
     );
     _localAddedAduans.insert(0, localItem);
+    lastError = 'Aduan disimpan lokal karena $_baseUrl tidak terjangkau.';
     _fallbackToOffline();
     notifyListeners();
     return false;
@@ -175,11 +208,14 @@ class ApiService extends ChangeNotifier {
   void _loadOfflineSeed() {
     final seedKapals = [
       const KapalLogistik(
-        id: 1,
+        id: 2,
         kodeKapal: 'TL-13-KM03',
+        kawasan: 'Kawasan Tengah',
         namaKapal: 'KM Logistik Nusantara 3',
+        koridorTrayek: 'Trayek T-13 NTT',
         ruteAsal: 'Tenau (Kupang)',
         ruteTujuan: 'Kalabahi (Alor)',
+        lokasiPerairan: 'Selat Pantar',
         muatanUtama: 'Beras Medium Bulog, Minyak Goreng Kita, Gula Pasir',
         kapasitasTon: 320,
         etaTiba: '09 Des 2026',
@@ -189,11 +225,31 @@ class ApiService extends ChangeNotifier {
         catatan: 'Tertahan sementara di Selat Pantar karena gelombang 2,7 m (BMKG).',
       ),
       const KapalLogistik(
-        id: 2,
+        id: 1,
+        kodeKapal: 'TL-03-KM04',
+        kawasan: 'Kawasan Barat',
+        namaKapal: 'KM Logistik Nusantara 4',
+        koridorTrayek: 'Trayek T-3 Kepri',
+        ruteAsal: 'Tanjung Priok (Jakarta)',
+        ruteTujuan: 'Ranai (Natuna)',
+        lokasiPerairan: 'Laut Natuna Utara',
+        muatanUtama: 'Beras Medium Bulog, Minyak Goreng Kita, Gula Pasir',
+        kapasitasTon: 420,
+        etaTiba: '10 Des 2026',
+        tinggiGelombangM: 2.8,
+        statusPelayaran: 'Tertunda Cuaca',
+        persentaseProgres: 72,
+        catatan: 'Laju kapal diturunkan akibat gelombang 2,8 m di Laut Natuna Utara (BMKG).',
+      ),
+      const KapalLogistik(
+        id: 3,
         kodeKapal: 'PR-09-AJ01',
+        kawasan: 'Kawasan Tengah',
         namaKapal: 'KM Perintis Alor Jaya',
+        koridorTrayek: 'Pengumpan NTT',
         ruteAsal: 'Wini (TTU)',
         ruteTujuan: 'Kalabahi (Alor)',
+        lokasiPerairan: 'Selat Ombai',
         muatanUtama: 'Pasokan Darurat Beras 85 Ton & Telur Ayam',
         kapasitasTon: 120,
         etaTiba: '08 Des 2026',
@@ -203,25 +259,31 @@ class ApiService extends ChangeNotifier {
         catatan: 'Kapal pengumpan bantuan cepat menyuplai buffer stock Alor.',
       ),
       const KapalLogistik(
-        id: 3,
-        kodeKapal: 'PR-02-SN43',
-        namaKapal: 'KM Sabuk Nusantara 43',
-        ruteAsal: 'Tenau (Kupang)',
-        ruteTujuan: "Ba'a (Rote Ndao)",
-        muatanUtama: 'Beras SPHP, LPG 3 Kg, Tepung Terigu',
-        kapasitasTon: 180,
-        etaTiba: '08 Des 2026',
-        tinggiGelombangM: 1.4,
+        id: 4,
+        kodeKapal: 'TL-11-KM06',
+        kawasan: 'Kawasan Timur',
+        namaKapal: 'KM Logistik Nusantara 6',
+        koridorTrayek: 'Trayek T-11 Maluku',
+        ruteAsal: 'Tanjung Perak (Surabaya)',
+        ruteTujuan: 'Saumlaki (Kep. Tanimbar)',
+        lokasiPerairan: 'Laut Banda',
+        muatanUtama: 'Beras SPHP, LPG 3 Kg, Minyak Goreng Kita',
+        kapasitasTon: 380,
+        etaTiba: '11 Des 2026',
+        tinggiGelombangM: 1.9,
         statusPelayaran: 'Berlayar',
-        persentaseProgres: 78,
-        catatan: "Kecepatan normal 11 knot menuju Pelabuhan Ba'a.",
+        persentaseProgres: 58,
+        catatan: 'Pelayaran lancar melintasi perairan Laut Banda menuju Saumlaki.',
       ),
       const KapalLogistik(
-        id: 4,
+        id: 5,
         kodeKapal: 'TL-14-KM05',
+        kawasan: 'Kawasan Tengah',
         namaKapal: 'KM Logistik Nusantara 5',
+        koridorTrayek: 'Trayek T-14 NTT',
         ruteAsal: 'Tenau (Kupang)',
         ruteTujuan: 'Larantuka (Flores Timur)',
+        lokasiPerairan: 'Selat Flores',
         muatanUtama: 'Beras Medium, Gula Pasir, Pupuk Subsidi',
         kapasitasTon: 300,
         etaTiba: '07 Des 2026',
@@ -237,6 +299,10 @@ class ApiService extends ChangeNotifier {
         id: 1,
         namaKomoditas: 'Beras Medium',
         satuan: 'kg',
+        kawasan: 'Kawasan Tengah',
+        provinsi: 'Nusa Tenggara Timur',
+        zonaHet: 'Zona 2',
+        namaGudang: 'Gudang Bulog Kalabahi',
         wilayah: 'Kalabahi (Alor)',
         hetResmi: 12500,
         hargaPasar: 17500,
@@ -246,8 +312,42 @@ class ApiService extends ChangeNotifier {
       ),
       const KomoditasHarga(
         id: 2,
+        namaKomoditas: 'Beras Medium',
+        satuan: 'kg',
+        kawasan: 'Kawasan Barat',
+        provinsi: 'Kepulauan Riau',
+        zonaHet: 'Zona 1',
+        namaGudang: 'Gudang Bulog Natuna',
+        wilayah: 'Ranai (Natuna)',
+        hetResmi: 12500,
+        hargaPasar: 15800,
+        stokTon: 31.0,
+        ketahananHari: 5,
+        statusStok: 'Waspada',
+      ),
+      const KomoditasHarga(
+        id: 3,
+        namaKomoditas: 'Beras Medium',
+        satuan: 'kg',
+        kawasan: 'Kawasan Timur',
+        provinsi: 'Maluku',
+        zonaHet: 'Zona 3',
+        namaGudang: 'Gudang Bulog Saumlaki',
+        wilayah: 'Saumlaki (Kep. Tanimbar)',
+        hetResmi: 13500,
+        hargaPasar: 16200,
+        stokTon: 28.0,
+        ketahananHari: 6,
+        statusStok: 'Waspada',
+      ),
+      const KomoditasHarga(
+        id: 4,
         namaKomoditas: 'LPG 3 Kg',
         satuan: 'tabung',
+        kawasan: 'Kawasan Tengah',
+        provinsi: 'Nusa Tenggara Timur',
+        zonaHet: 'Zona 2',
+        namaGudang: 'SPPBE Kenari Alor',
         wilayah: 'Kalabahi (Alor)',
         hetResmi: 20000,
         hargaPasar: 26000,
@@ -256,36 +356,33 @@ class ApiService extends ChangeNotifier {
         statusStok: 'Kritis',
       ),
       const KomoditasHarga(
-        id: 3,
+        id: 5,
         namaKomoditas: 'Minyak Goreng Kita',
         satuan: 'liter',
-        wilayah: 'Kalabahi (Alor)',
+        kawasan: 'Kawasan Timur',
+        provinsi: 'Maluku',
+        zonaHet: 'Zona 3',
+        namaGudang: 'Gudang Bulog Saumlaki',
+        wilayah: 'Saumlaki (Kep. Tanimbar)',
         hetResmi: 15700,
-        hargaPasar: 19000,
-        stokTon: 9.2,
-        ketahananHari: 4,
+        hargaPasar: 18500,
+        stokTon: 11.4,
+        ketahananHari: 7,
         statusStok: 'Waspada',
       ),
       const KomoditasHarga(
-        id: 4,
+        id: 6,
         namaKomoditas: 'Gula Pasir Curah',
         satuan: 'kg',
-        wilayah: 'Kalabahi (Alor)',
+        kawasan: 'Kawasan Barat',
+        provinsi: 'Kepulauan Riau',
+        zonaHet: 'Zona 1',
+        namaGudang: 'Gudang Bulog Natuna',
+        wilayah: 'Ranai (Natuna)',
         hetResmi: 17500,
-        hargaPasar: 20000,
-        stokTon: 14.0,
-        ketahananHari: 6,
-        statusStok: 'Waspada',
-      ),
-      const KomoditasHarga(
-        id: 5,
-        namaKomoditas: 'Beras Medium',
-        satuan: 'kg',
-        wilayah: "Ba'a (Rote Ndao)",
-        hetResmi: 12500,
-        hargaPasar: 12800,
-        stokTon: 58.0,
-        ketahananHari: 14,
+        hargaPasar: 17800,
+        stokTon: 42.0,
+        ketahananHari: 15,
         statusStok: 'Aman',
       ),
     ];
@@ -293,7 +390,10 @@ class ApiService extends ChangeNotifier {
     final seedAduans = [
       const AduanHarga(
         id: 1,
+        kodeTiket: '#NC-2026-001',
         namaPelapor: 'Rendi',
+        kawasan: 'Kawasan Tengah',
+        provinsi: 'Nusa Tenggara Timur',
         wilayah: 'Kalabahi (Alor)',
         lokasiPasar: 'Pasar Inpres Lipa Kalabahi',
         namaKomoditas: 'Beras Medium',
@@ -304,24 +404,30 @@ class ApiService extends ChangeNotifier {
       ),
       const AduanHarga(
         id: 2,
-        namaPelapor: 'Maria K.',
-        wilayah: 'Kalabahi (Alor)',
-        lokasiPasar: 'Kios Mutiara Tanjung',
-        namaKomoditas: 'Minyak Goreng Kita',
-        hargaDilaporkan: 19500,
-        hetAcuan: 15700,
-        keterangan: 'Harga naik Rp 3.800 di atas HET dalam 3 hari terakhir.',
+        kodeTiket: '#NC-2026-002',
+        namaPelapor: 'Hendra S.',
+        kawasan: 'Kawasan Barat',
+        provinsi: 'Kepulauan Riau',
+        wilayah: 'Ranai (Natuna)',
+        lokasiPasar: 'Pasar Ranai Natuna',
+        namaKomoditas: 'Beras Medium',
+        hargaDilaporkan: 16000,
+        hetAcuan: 12500,
+        keterangan: 'Antrean beras medium mulai panjang menunggu KM Logistik Nusantara 4.',
         statusVerifikasi: 'Ditindaklanjuti',
       ),
       const AduanHarga(
         id: 3,
-        namaPelapor: 'Yusuf B.',
-        wilayah: 'Kalabahi (Alor)',
-        lokasiPasar: 'Pangkalan Kenari',
-        namaKomoditas: 'LPG 3 Kg',
-        hargaDilaporkan: 27000,
-        hetAcuan: 20000,
-        keterangan: 'Pembelian dibatasi 1 tabung per keluarga.',
+        kodeTiket: '#NC-2026-003',
+        namaPelapor: 'Yohana L.',
+        kawasan: 'Kawasan Timur',
+        provinsi: 'Maluku',
+        wilayah: 'Saumlaki (Kep. Tanimbar)',
+        lokasiPasar: 'Pasar Omele Saumlaki',
+        namaKomoditas: 'Minyak Goreng Kita',
+        hargaDilaporkan: 19000,
+        hetAcuan: 15700,
+        keterangan: 'Harga di atas HET karena ongkos angkut antar-pulau.',
         statusVerifikasi: 'Menunggu Verifikasi',
       ),
     ];
@@ -331,71 +437,97 @@ class ApiService extends ChangeNotifier {
         id: 1,
         judul: 'Operasi Pasar Beras SPHP di Pasar Inpres Kalabahi Tekan Harga Jadi Rp 13.000/kg',
         kategori: 'Operasi Pasar',
+        kawasan: 'Kawasan Tengah',
         wilayah: 'Kalabahi (Alor)',
         ringkasan: 'Menindaklanjuti 14 laporan warga soal lonjakan beras akibat cuaca Selat Pantar, Disperindag & Bulog melepas 12 ton beras SPHP.',
-        isiLengkap: 'Menindaklanjuti 14 aduan warga yang masuk melalui NusaChain dari kawasan Pasar Inpres Lipa Kalabahi, Satgas Pangan Kabupaten Alor bersama Bulog menggelar Operasi Pasar Stabilisasi Pasokan dan Harga Pangan (SPHP). Penyaluran langsung 12 ton beras medium berhasil memotong praktik spekulasi pedagang perantara sehingga harga eceran turun dari Rp 17.500/kg menjadi Rp 13.000/kg.',
+        isiLengkap: 'Menindaklanjuti 14 aduan warga yang masuk melalui NusaChain dari kawasan Pasar Inpres Lipa Kalabahi, Satgas Pangan bersama Bulog menggelar Operasi Pasar Stabilisasi Pasokan dan Harga Pangan (SPHP). Penyaluran langsung 12 ton beras medium berhasil menekan harga eceran dari Rp 17.500/kg menjadi Rp 13.000/kg.',
         dampakSebelum: 'Rp 17.500/kg',
         dampakSesudah: 'Rp 13.000/kg',
         jumlahAduanTerkait: 14,
-        sumber: 'Disperindag & Bulog Alor',
+        sumber: 'Disperindag & Bulog',
         tanggalTerbit: '07 Des 2026',
       ),
       const BeritaLaporan(
         id: 2,
-        judul: 'Tindak Lanjut Aduan Warga: Satgas Pangan Sidak Pangkalan LPG 3 Kg di Kenari',
-        kategori: 'Tindak Lanjut',
-        wilayah: 'Kalabahi (Alor)',
-        ringkasan: 'Pengecekan lapangan membuktikan adanya penimbunan stok di pengecer; harga kembali ditertibkan mendekati HET resmi.',
-        isiLengkap: 'Berdasarkan laporan terverifikasi dari warga mengenai harga LPG 3 Kg yang menembus Rp 27.000 per tabung, tim gabungan Disperindag dan Polres Alor melakukan sidak ke pangkalan resmi di kawasan Kenari. Pengecer yang menjual di atas HET diberi teguran keras dan distribusi langsung dipantau dengan kuota KTP warga.',
-        dampakSebelum: 'Rp 27.000/tabung',
-        dampakSesudah: 'Rp 20.500/tabung',
-        jumlahAduanTerkait: 9,
-        sumber: 'Satgas Pangan Kab. Alor',
+        judul: 'Info Pelayaran: KM Logistik Nusantara 4 Tunda Sandar di Ranai Akibat Gelombang Tinggi',
+        kategori: 'Info Pelayaran',
+        kawasan: 'Kawasan Barat',
+        wilayah: 'Ranai (Natuna)',
+        ringkasan: 'Gelombang Laut Natuna Utara mencapai 2,8 m; estimasi kedatangan bergeser 24 jam tanpa perubahan HET resmi.',
+        isiLengkap: 'Syahbandar dan operator Tol Laut mengumumkan penundaan sementara keberangkatan lanjutan KM Logistik Nusantara 4 dari Kijang menuju Ranai demi keselamatan pelayaran. Stok beras penyangga di Gudang Bulog Natuna dipastikan masih mencukupi untuk 5 hari ke depan.',
+        dampakSebelum: null,
+        dampakSesudah: null,
+        jumlahAduanTerkait: 0,
+        sumber: 'Koordinator Tol Laut & BMKG',
         tanggalTerbit: '06 Des 2026',
       ),
       const BeritaLaporan(
         id: 3,
-        judul: 'KM Perintis Alor Jaya Berangkat dari Wini Bawa 85 Ton Beras Penyangga',
-        kategori: 'Info Pelayaran',
-        wilayah: 'Wini → Kalabahi',
-        ringkasan: 'Kapal pengumpan cepat dikirim untuk menjaga ketahanan stok pangan selama kapal Tol Laut utama tertahan gelombang.',
-        isiLengkap: 'Sebagai mitigasi status Waspada Logistik Tingkat II ketika KM Logistik Nusantara 3 tertahan gelombang 2,7 m di Selat Pantar, otoritas pelabuhan mengerahkan KM Perintis Alor Jaya dari Pelabuhan Wini (TTU) dengan muatan 85 ton beras dan bahan pokok tambahan guna menjaga ketahanan stok gudang tetap aman.',
-        dampakSebelum: 'Stok 3 Hari',
-        dampakSesudah: 'Tambahan +7 Hari',
-        jumlahAduanTerkait: 0,
-        sumber: 'Syahbandar & Pelindo NTT',
+        judul: 'Penyesuaian HET Beras Medium Zona 3 Maluku & Papua Menjadi Rp 13.500/kg',
+        kategori: 'Penyesuaian HET',
+        kawasan: 'Kawasan Timur',
+        wilayah: 'Saumlaki (Kep. Tanimbar)',
+        ringkasan: 'Evaluasi biaya distribusi maritim antar-pulau mendorong penyesuaian HET Zona 3 agar pasokan tetap terjaga.',
+        isiLengkap: 'Berdasarkan evaluasi berkala Satgas Pangan Nasional dan Ditjen Perdagangan Dalam Negeri, HET Beras Medium Zona 3 disesuaikan menjadi Rp 13.500/kg guna menyesuaikan ongkos logistik antarpulau serta memastikan ketersediaan stok di wilayah 3T.',
+        dampakSebelum: 'Rp 12.500/kg',
+        dampakSesudah: 'Rp 13.500/kg',
+        jumlahAduanTerkait: 3,
+        sumber: 'Ditjen PDN & Satgas Pangan',
         tanggalTerbit: '05 Des 2026',
       ),
       const BeritaLaporan(
         id: 4,
-        judul: 'Verifikasi Harga Minyak Goreng Kita di Kios Mutiara Tanjung Kembali Dekati HET',
-        kategori: 'Stabilisasi Harga',
-        wilayah: 'Kalabahi (Alor)',
-        ringkasan: 'Pantauan ulang petugas menunjukkan pasokan minyak kemasan mulai normal usai pengiriman gelombang pertama.',
-        isiLengkap: 'Setelah status aduan dari Kios Mutiara Tanjung dinaikkan menjadi Ditindaklanjuti oleh admin dinas, tim pengawas pasar melakukan verifikasi ulang stok distributor. Harga Minyak Goreng Kita yang sempat menyentuh Rp 19.500/liter kini turun menjadi Rp 16.000/liter dan terus dipantau setiap pagi.',
-        dampakSebelum: 'Rp 19.500/liter',
-        dampakSesudah: 'Rp 16.000/liter',
-        jumlahAduanTerkait: 6,
-        sumber: 'Disperindag & Satgas Pangan NTT',
+        judul: 'KM Perintis Alor Jaya Berangkat dari Wini Bawa 85 Ton Beras Penyangga',
+        kategori: 'Info Pelayaran',
+        kawasan: 'Kawasan Tengah',
+        wilayah: 'Wini → Kalabahi',
+        ringkasan: 'Kapal pengumpan cepat dikirim untuk menjaga ketahanan stok pangan selama kapal Tol Laut utama tertahan gelombang.',
+        isiLengkap: 'Sebagai mitigasi status Waspada Logistik Tingkat II ketika KM Logistik Nusantara 3 tertahan gelombang 2,7 m di Selat Pantar, otoritas pelabuhan mengerahkan KM Perintis Alor Jaya dari Pelabuhan Wini (TTU) dengan muatan 85 ton beras.',
+        dampakSebelum: null,
+        dampakSesudah: null,
+        jumlahAduanTerkait: 0,
+        sumber: 'Syahbandar & Pelindo',
         tanggalTerbit: '04 Des 2026',
       ),
     ];
 
-    kapals = seedKapals;
-    komoditas = seedKomoditas;
-    aduans = [..._localAddedAduans, ...seedAduans];
-    beritas = seedBeritas;
+    final filterKawasan = activeKawasan;
+    bool matches(String itemKawasan, {bool allowNasional = false}) {
+      if (filterKawasan == null || filterKawasan.isEmpty) return true;
+      if (allowNasional && itemKawasan == 'Nasional') return true;
+      return itemKawasan == filterKawasan;
+    }
+
+    final mergedAduans = [..._localAddedAduans, ...seedAduans];
+
+    kapals = seedKapals.where((k) => matches(k.kawasan)).toList();
+    komoditas = seedKomoditas.where((c) => matches(c.kawasan)).toList();
+    aduans = mergedAduans.where((a) => matches(a.kawasan)).toList();
+    beritas = seedBeritas.where((b) => matches(b.kawasan, allowNasional: true)).toList();
+
+    final delayed = kapals.where((k) => k.statusPelayaran == 'Tertunda Cuaca').toList();
+    final minDays = komoditas.isEmpty
+        ? 0
+        : komoditas.map((c) => c.ketahananHari).reduce((a, b) => a < b ? a : b);
+    final maxWave = kapals.isEmpty
+        ? 1.0
+        : kapals.map((k) => k.tinggiGelombangM).reduce((a, b) => a > b ? a : b);
+
     summary = DashboardSummary(
-      ewsLevel: 'waspada',
-      ewsTitle: 'Status Waspada Tingkat II · Gelombang 2.7 m',
-      ewsDescription: 'KM Logistik Nusantara 3 menuju Kalabahi (Alor) tertahan sementara di Selat Pantar.',
-      totalKapal: seedKapals.length,
-      kapalTertunda: 1,
-      komoditasDiatasHet: 5,
-      ketahananTerendahHari: 3,
+      ewsLevel: delayed.isNotEmpty ? 'waspada' : 'normal',
+      ewsTitle: delayed.isNotEmpty
+          ? 'Status Waspada Tingkat II · Gelombang ${maxWave.toStringAsFixed(1)} m'
+          : 'Status Logistik Normal · Pelayaran Lancar',
+      ewsDescription: delayed.isNotEmpty
+          ? '${delayed.first.namaKapal} menuju ${delayed.first.ruteTujuan} tertahan sementara.'
+          : 'Seluruh kapal logistik Tol Laut berlayar sesuai jadwal dan stok wilayah aman.',
+      totalKapal: kapals.length,
+      kapalTertunda: delayed.length,
+      komoditasDiatasHet: komoditas.where((c) => c.selisihHet > 0).length,
+      ketahananTerendahHari: minDays,
       totalAduan: aduans.length,
-      nextVessel: seedKapals.first,
-      topDisparity: seedKomoditas.first,
+      nextVessel: delayed.isNotEmpty ? delayed.first : (kapals.isNotEmpty ? kapals.first : null),
+      topDisparity: komoditas.isNotEmpty ? komoditas.first : null,
     );
   }
 }

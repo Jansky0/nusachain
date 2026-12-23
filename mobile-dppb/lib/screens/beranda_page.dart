@@ -20,31 +20,34 @@ class BerandaPage extends StatelessWidget {
     required this.onNavigateTab,
   });
 
-  bool _matchesRegion(String value) {
+  bool _matchesRegion(String kawasan, String fallbackValue) {
     if (selectedRegion == 'Semua Wilayah') return true;
+    if (selectedRegion.startsWith('Kawasan')) {
+      return kawasan == selectedRegion;
+    }
     final keyword = selectedRegion.split(' ').first.toLowerCase();
-    return value.toLowerCase().contains(keyword) ||
-        selectedRegion.toLowerCase().contains(value.toLowerCase());
+    return fallbackValue.toLowerCase().contains(keyword) ||
+        selectedRegion.toLowerCase().contains(fallbackValue.toLowerCase());
   }
 
   @override
   Widget build(BuildContext context) {
     final summary = api.summary;
     final regionKapals = api.kapals
-        .where((k) => _matchesRegion(k.ruteTujuan) || _matchesRegion(k.ruteAsal))
+        .where((k) => _matchesRegion(k.kawasan, '${k.ruteTujuan} ${k.ruteAsal}'))
         .toList();
     final activeKapals = regionKapals.isNotEmpty ? regionKapals : api.kapals;
     final featuredVessel = activeKapals.isNotEmpty ? activeKapals.first : null;
 
     final regionKomoditas =
-        api.komoditas.where((c) => _matchesRegion(c.wilayah)).toList();
+        api.komoditas.where((c) => _matchesRegion(c.kawasan, c.wilayah)).toList();
     final activeKomoditas =
         regionKomoditas.isNotEmpty ? regionKomoditas : api.komoditas;
 
     final beritas = api.beritas;
 
     return RefreshIndicator(
-      onRefresh: api.refreshAll,
+      onRefresh: () => api.refreshAll(),
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -583,7 +586,10 @@ class BerandaPage extends StatelessWidget {
                                 ),
                               ),
                               const Spacer(),
-                              if (b.dampakSebelum != null && b.dampakSesudah != null)
+                              if (b.dampakSebelum != null &&
+                                  b.dampakSebelum!.isNotEmpty &&
+                                  b.dampakSesudah != null &&
+                                  b.dampakSesudah!.isNotEmpty)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,

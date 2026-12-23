@@ -33,13 +33,18 @@ class _HargaPageState extends State<HargaPage> {
   @override
   Widget build(BuildContext context) {
     final statuses = ['Semua', 'Kritis', 'Waspada', 'Aman'];
-    final allItems = widget.api.komoditas;
+    final allItems = widget.api.komoditas.where((item) {
+      if (widget.selectedRegion == 'Semua Wilayah') return true;
+      return item.kawasan == widget.selectedRegion;
+    }).toList();
     final filtered = allItems.where((item) {
       final matchesStatus = _statusFilter == 'Semua' || item.statusStok == _statusFilter;
       final q = _search.trim().toLowerCase();
       final matchesSearch = q.isEmpty ||
           item.namaKomoditas.toLowerCase().contains(q) ||
-          item.wilayah.toLowerCase().contains(q);
+          item.wilayah.toLowerCase().contains(q) ||
+          (item.provinsi ?? '').toLowerCase().contains(q) ||
+          (item.zonaHet ?? '').toLowerCase().contains(q);
       return matchesStatus && matchesSearch;
     }).toList();
 
@@ -92,7 +97,7 @@ class _HargaPageState extends State<HargaPage> {
         const Divider(height: 1, color: AppTheme.border),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: widget.api.refreshAll,
+            onRefresh: () => widget.api.refreshAll(),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -205,7 +210,9 @@ class _KomoditasStyledCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          item.wilayah,
+                          item.zonaHet != null
+                              ? '${item.wilayah} · ${item.zonaHet}'
+                              : item.wilayah,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12,

@@ -28,10 +28,15 @@ class _BeritaPageState extends State<BeritaPage> {
       'Operasi Pasar',
       'Tindak Lanjut',
       'Info Pelayaran',
+      'Penyesuaian HET',
       'Stabilisasi Harga',
     ];
 
     final filtered = widget.api.beritas.where((b) {
+      final matchesRegion = widget.selectedRegion == 'Semua Wilayah' ||
+          b.kawasan == 'Nasional' ||
+          b.kawasan == widget.selectedRegion;
+      if (!matchesRegion) return false;
       if (_selectedCategory == 'Semua') return true;
       return b.kategori == _selectedCategory;
     }).toList();
@@ -72,7 +77,7 @@ class _BeritaPageState extends State<BeritaPage> {
         const Divider(height: 1, color: AppTheme.border),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: widget.api.refreshAll,
+            onRefresh: () => widget.api.refreshAll(),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -165,7 +170,7 @@ class _BeritaPageState extends State<BeritaPage> {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      '#NC-${aduan.id}',
+                                      aduan.kodeTiket,
                                       style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
@@ -276,7 +281,10 @@ class _BeritaPageState extends State<BeritaPage> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (berita.dampakSebelum != null && berita.dampakSesudah != null)
+                      if (berita.dampakSebelum != null &&
+                          berita.dampakSebelum!.isNotEmpty &&
+                          berita.dampakSesudah != null &&
+                          berita.dampakSesudah!.isNotEmpty)
                         Container(
                           padding: const EdgeInsets.all(14),
                           margin: const EdgeInsets.only(bottom: 14),
@@ -488,7 +496,10 @@ class _FeaturedNewsCard extends StatelessWidget {
                     color: AppTheme.textSecondary,
                   ),
                 ),
-                if (berita.dampakSebelum != null && berita.dampakSesudah != null) ...[
+                if (berita.dampakSebelum != null &&
+                    berita.dampakSebelum!.isNotEmpty &&
+                    berita.dampakSesudah != null &&
+                    berita.dampakSesudah!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   _ImpactStrip(
                     before: berita.dampakSebelum!,
@@ -594,7 +605,10 @@ class _NewsListCard extends StatelessWidget {
                     color: AppTheme.textSecondary,
                   ),
                 ),
-                if (berita.dampakSebelum != null && berita.dampakSesudah != null) ...[
+                if (berita.dampakSebelum != null &&
+                    berita.dampakSebelum!.isNotEmpty &&
+                    berita.dampakSesudah != null &&
+                    berita.dampakSesudah!.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   _ImpactStrip(
                     before: berita.dampakSebelum!,
@@ -678,6 +692,9 @@ class _CategoryPill extends StatelessWidget {
     } else if (kategori == 'Tindak Lanjut') {
       bg = AppTheme.warningSoft;
       fg = AppTheme.warning;
+    } else if (kategori == 'Penyesuaian HET') {
+      bg = AppTheme.primarySoft;
+      fg = AppTheme.primaryDark;
     }
 
     return Container(

@@ -1,9 +1,12 @@
 class KapalLogistik {
   final int id;
   final String kodeKapal;
+  final String kawasan;
   final String namaKapal;
+  final String? koridorTrayek;
   final String ruteAsal;
   final String ruteTujuan;
+  final String? lokasiPerairan;
   final String muatanUtama;
   final int kapasitasTon;
   final String etaTiba;
@@ -15,9 +18,12 @@ class KapalLogistik {
   const KapalLogistik({
     required this.id,
     required this.kodeKapal,
+    this.kawasan = 'Kawasan Tengah',
     required this.namaKapal,
+    this.koridorTrayek,
     required this.ruteAsal,
     required this.ruteTujuan,
+    this.lokasiPerairan,
     required this.muatanUtama,
     required this.kapasitasTon,
     required this.etaTiba,
@@ -31,16 +37,19 @@ class KapalLogistik {
     return KapalLogistik(
       id: (json['id'] as num?)?.toInt() ?? 0,
       kodeKapal: json['kode_kapal']?.toString() ?? '-',
+      kawasan: _nonEmpty(json['kawasan']) ?? 'Kawasan Tengah',
       namaKapal: json['nama_kapal']?.toString() ?? '-',
+      koridorTrayek: _nonEmpty(json['koridor_trayek']),
       ruteAsal: json['rute_asal']?.toString() ?? '-',
       ruteTujuan: json['rute_tujuan']?.toString() ?? '-',
+      lokasiPerairan: _nonEmpty(json['lokasi_perairan']),
       muatanUtama: json['muatan_utama']?.toString() ?? '-',
       kapasitasTon: (json['kapasitas_ton'] as num?)?.toInt() ?? 0,
       etaTiba: _formatDate(json['eta_tiba']?.toString() ?? ''),
       tinggiGelombangM: (json['tinggi_gelombang_m'] as num?)?.toDouble() ?? 0.0,
       statusPelayaran: json['status_pelayaran']?.toString() ?? 'Berlayar',
       persentaseProgres: (json['persentase_progres'] as num?)?.toInt() ?? 0,
-      catatan: json['catatan']?.toString(),
+      catatan: _nonEmpty(json['catatan']),
     );
   }
 }
@@ -49,6 +58,10 @@ class KomoditasHarga {
   final int id;
   final String namaKomoditas;
   final String satuan;
+  final String kawasan;
+  final String? provinsi;
+  final String? zonaHet;
+  final String? namaGudang;
   final String wilayah;
   final int hetResmi;
   final int hargaPasar;
@@ -60,6 +73,10 @@ class KomoditasHarga {
     required this.id,
     required this.namaKomoditas,
     required this.satuan,
+    this.kawasan = 'Kawasan Tengah',
+    this.provinsi,
+    this.zonaHet,
+    this.namaGudang,
     required this.wilayah,
     required this.hetResmi,
     required this.hargaPasar,
@@ -80,6 +97,10 @@ class KomoditasHarga {
       id: (json['id'] as num?)?.toInt() ?? 0,
       namaKomoditas: json['nama_komoditas']?.toString() ?? '-',
       satuan: json['satuan']?.toString() ?? 'kg',
+      kawasan: _nonEmpty(json['kawasan']) ?? 'Kawasan Tengah',
+      provinsi: _nonEmpty(json['provinsi']),
+      zonaHet: _nonEmpty(json['zona_het']),
+      namaGudang: _nonEmpty(json['nama_gudang']),
       wilayah: json['wilayah']?.toString() ?? '-',
       hetResmi: (json['het_resmi'] as num?)?.toInt() ?? 0,
       hargaPasar: (json['harga_pasar'] as num?)?.toInt() ?? 0,
@@ -92,7 +113,10 @@ class KomoditasHarga {
 
 class AduanHarga {
   final int id;
+  final String kodeTiket;
   final String namaPelapor;
+  final String kawasan;
+  final String? provinsi;
   final String wilayah;
   final String lokasiPasar;
   final String namaKomoditas;
@@ -103,7 +127,10 @@ class AduanHarga {
 
   const AduanHarga({
     required this.id,
+    String? kodeTiket,
     required this.namaPelapor,
+    this.kawasan = 'Kawasan Tengah',
+    this.provinsi,
     required this.wilayah,
     required this.lokasiPasar,
     required this.namaKomoditas,
@@ -111,20 +138,24 @@ class AduanHarga {
     required this.hetAcuan,
     this.keterangan,
     required this.statusVerifikasi,
-  });
+  }) : kodeTiket = kodeTiket ?? '#NC-$id';
 
   int get selisihHet => hargaDilaporkan - hetAcuan;
 
   factory AduanHarga.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as num?)?.toInt() ?? 0;
     return AduanHarga(
-      id: (json['id'] as num?)?.toInt() ?? 0,
+      id: id,
+      kodeTiket: _nonEmpty(json['kode_tiket']) ?? '#NC-$id',
       namaPelapor: json['nama_pelapor']?.toString() ?? '-',
+      kawasan: _nonEmpty(json['kawasan']) ?? 'Kawasan Tengah',
+      provinsi: _nonEmpty(json['provinsi']),
       wilayah: json['wilayah']?.toString() ?? '-',
       lokasiPasar: json['lokasi_pasar']?.toString() ?? '-',
       namaKomoditas: json['nama_komoditas']?.toString() ?? '-',
       hargaDilaporkan: (json['harga_dilaporkan'] as num?)?.toInt() ?? 0,
       hetAcuan: (json['het_acuan'] as num?)?.toInt() ?? 0,
-      keterangan: json['keterangan']?.toString(),
+      keterangan: _nonEmpty(json['keterangan']),
       statusVerifikasi: json['status_verifikasi']?.toString() ?? 'Menunggu Verifikasi',
     );
   }
@@ -134,6 +165,7 @@ class BeritaLaporan {
   final int id;
   final String judul;
   final String kategori;
+  final String kawasan;
   final String wilayah;
   final String ringkasan;
   final String isiLengkap;
@@ -147,6 +179,7 @@ class BeritaLaporan {
     required this.id,
     required this.judul,
     required this.kategori,
+    this.kawasan = 'Nasional',
     required this.wilayah,
     required this.ringkasan,
     required this.isiLengkap,
@@ -162,13 +195,14 @@ class BeritaLaporan {
       id: (json['id'] as num?)?.toInt() ?? 0,
       judul: json['judul']?.toString() ?? '-',
       kategori: json['kategori']?.toString() ?? 'Tindak Lanjut',
+      kawasan: _nonEmpty(json['kawasan']) ?? 'Nasional',
       wilayah: json['wilayah']?.toString() ?? '-',
       ringkasan: json['ringkasan']?.toString() ?? '',
       isiLengkap: json['isi_lengkap']?.toString() ?? '',
-      dampakSebelum: json['dampak_sebelum']?.toString(),
-      dampakSesudah: json['dampak_sesudah']?.toString(),
+      dampakSebelum: _nonEmpty(json['dampak_sebelum']),
+      dampakSesudah: _nonEmpty(json['dampak_sesudah']),
       jumlahAduanTerkait: (json['jumlah_aduan_terkait'] as num?)?.toInt() ?? 0,
-      sumber: json['sumber']?.toString() ?? 'Disperindag & Satgas Pangan NTT',
+      sumber: _nonEmpty(json['sumber']) ?? 'Disperindag & Satgas Pangan',
       tanggalTerbit: _formatDate(json['tanggal_terbit']?.toString() ?? ''),
     );
   }
@@ -230,6 +264,12 @@ String formatRupiah(int amount) {
     }
   }
   return amount < 0 ? '-Rp $buffer' : 'Rp $buffer';
+}
+
+String? _nonEmpty(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
 }
 
 String _formatDate(String raw) {

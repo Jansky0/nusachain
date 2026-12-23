@@ -54,6 +54,12 @@ class _LaporPageState extends State<LaporPage> {
     'Nota Tersedia',
   ];
 
+  static const Map<String, String> _defaultCityByKawasan = {
+    'Kawasan Barat': 'Ranai (Natuna)',
+    'Kawasan Tengah': 'Kalabahi (Alor)',
+    'Kawasan Timur': 'Saumlaki (Kep. Tanimbar)',
+  };
+
   @override
   void didUpdateWidget(covariant LaporPage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -70,7 +76,8 @@ class _LaporPageState extends State<LaporPage> {
       }
     } else if (widget.selectedRegion != oldWidget.selectedRegion &&
         widget.selectedRegion != 'Semua Wilayah') {
-      _wilayahController.text = widget.selectedRegion;
+      _wilayahController.text =
+          _defaultCityByKawasan[widget.selectedRegion] ?? widget.selectedRegion;
     }
   }
 
@@ -108,6 +115,7 @@ class _LaporPageState extends State<LaporPage> {
       namaKomoditas: komoditas,
       hargaDilaporkan: harga,
       hetAcuan: het,
+      kawasan: widget.selectedRegion == 'Semua Wilayah' ? null : widget.selectedRegion,
       keterangan: _keteranganController.text.trim().isEmpty
           ? null
           : _keteranganController.text.trim(),
@@ -120,9 +128,9 @@ class _LaporPageState extends State<LaporPage> {
     _hargaController.clear();
     _keteranganController.clear();
 
-    final ticketId = widget.api.aduans.isNotEmpty
-        ? widget.api.aduans.first.id
-        : DateTime.now().millisecondsSinceEpoch % 1000;
+    final ticketCode = widget.api.aduans.isNotEmpty
+        ? widget.api.aduans.first.kodeTiket
+        : '#NC-${DateTime.now().millisecondsSinceEpoch % 1000}';
 
     showDialog<void>(
       context: context,
@@ -153,7 +161,7 @@ class _LaporPageState extends State<LaporPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Kode Tiket: #NC-$ticketId',
+              'Kode Tiket: $ticketCode',
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -197,7 +205,7 @@ class _LaporPageState extends State<LaporPage> {
         : '0';
 
     return RefreshIndicator(
-      onRefresh: widget.api.refreshAll,
+      onRefresh: () => widget.api.refreshAll(),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -478,7 +486,7 @@ class _LaporPageState extends State<LaporPage> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              '#NC-${aduan.id}',
+                              aduan.kodeTiket,
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,

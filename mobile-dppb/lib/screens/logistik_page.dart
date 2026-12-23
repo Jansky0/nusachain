@@ -24,7 +24,10 @@ class _LogistikPageState extends State<LogistikPage> {
   @override
   Widget build(BuildContext context) {
     final filters = ['Semua', 'Berlayar', 'Tertunda Cuaca', 'Bersandar'];
-    final allVessels = widget.api.kapals;
+    final allVessels = widget.api.kapals.where((k) {
+      if (widget.selectedRegion == 'Semua Wilayah') return true;
+      return k.kawasan == widget.selectedRegion;
+    }).toList();
     final filtered = allVessels.where((k) {
       if (_selectedFilter == 'Semua') return true;
       return k.statusPelayaran == _selectedFilter;
@@ -69,7 +72,7 @@ class _LogistikPageState extends State<LogistikPage> {
         const Divider(height: 1, color: AppTheme.border),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: widget.api.refreshAll,
+            onRefresh: () => widget.api.refreshAll(),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -212,7 +215,20 @@ class _LogistikPageState extends State<LogistikPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              _DetailRow(label: 'Koridor Pelayaran', value: '${kapal.ruteAsal} → ${kapal.ruteTujuan}'),
+              _DetailRow(label: 'Kawasan', value: kapal.kawasan),
+              _DetailRow(
+                label: 'Koridor / Perairan',
+                value: [
+                  if (kapal.koridorTrayek != null) kapal.koridorTrayek!,
+                  if (kapal.lokasiPerairan != null) kapal.lokasiPerairan!,
+                ].isEmpty
+                    ? '${kapal.ruteAsal} → ${kapal.ruteTujuan}'
+                    : [
+                        if (kapal.koridorTrayek != null) kapal.koridorTrayek!,
+                        if (kapal.lokasiPerairan != null) kapal.lokasiPerairan!,
+                      ].join(' · '),
+              ),
+              _DetailRow(label: 'Rute Pelayaran', value: '${kapal.ruteAsal} → ${kapal.ruteTujuan}'),
               _DetailRow(label: 'Muatan Utama', value: '${kapal.muatanUtama} (${kapal.kapasitasTon} ton)'),
               _DetailRow(label: 'Estimasi Tiba (ETA)', value: kapal.etaTiba),
               _DetailRow(label: 'Tinggi Gelombang', value: '${kapal.tinggiGelombangM.toStringAsFixed(1)} meter'),
@@ -283,7 +299,7 @@ class _VesselBoardingCard extends StatelessWidget {
               children: [
                 Flexible(
                   child: Text(
-                    '${kapal.kodeKapal} · ${kapal.kapasitasTon} ton',
+                    '${kapal.kodeKapal} · ${kapal.kawasan} · ${kapal.kapasitasTon} ton',
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,

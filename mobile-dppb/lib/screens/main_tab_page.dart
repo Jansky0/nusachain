@@ -30,10 +30,9 @@ class _MainTabPageState extends State<MainTabPage> {
 
   static const List<String> _regions = [
     'Semua Wilayah',
-    'Kalabahi (Alor)',
-    "Ba'a (Rote Ndao)",
-    'Larantuka (Flores Timur)',
-    'Waingapu (Sumba Timur)',
+    'Kawasan Barat',
+    'Kawasan Tengah',
+    'Kawasan Timur',
   ];
 
   @override
@@ -185,30 +184,145 @@ class _MainTabPageState extends State<MainTabPage> {
 
   void _showServerSettings() {
     final controller = TextEditingController(text: _api.baseUrl);
+    final isLive = !_api.isOffline;
+    final syncedTime = _api.lastSyncedAt != null
+        ? '${_api.lastSyncedAt!.hour.toString().padLeft(2, '0')}:${_api.lastSyncedAt!.minute.toString().padLeft(2, '0')}:${_api.lastSyncedAt!.second.toString().padLeft(2, '0')}'
+        : null;
+
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Alamat API Server'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Base URL Laravel (/api/v1)',
-            hintText: 'http://127.0.0.1:8000/api/v1',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Pengaturan Server API'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: isLive ? AppTheme.successSoft : AppTheme.warningSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isLive ? Icons.check_circle_outline : Icons.cloud_off,
+                            size: 16,
+                            color: isLive ? AppTheme.success : AppTheme.warning,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              isLive
+                                  ? 'Terhubung ke Laravel API'
+                                  : 'Mode Offline Fallback',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isLive ? AppTheme.success : AppTheme.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (isLive && syncedTime != null) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'Sinkron terakhir: $syncedTime',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ] else if (!isLive && _api.lastError != null) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          _api.lastError!,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  decoration: const InputDecoration(
+                    labelText: 'Base URL Laravel (/api/v1)',
+                    hintText: 'http://127.0.0.1:8000/api/v1',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Preset Cepat:',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      label: const Text('Lokal / Web', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () {
+                        setDialogState(() {
+                          controller.text = 'http://127.0.0.1:8000/api/v1';
+                        });
+                      },
+                    ),
+                    ActionChip(
+                      label: const Text('Emulator Android', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () {
+                        setDialogState(() {
+                          controller.text = 'http://10.0.2.2:8000/api/v1';
+                        });
+                      },
+                    ),
+                    ActionChip(
+                      label: const Text('VPS Kampus', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () {
+                        setDialogState(() {
+                          controller.text = 'https://nusachain.sikc.my.id/api/v1';
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Untuk HP fisik di Wi-Fi sama, pakai http://<IP-Laptop>:8000/api/v1',
+                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                _api.updateBaseUrl(controller.text);
+                Navigator.pop(context);
+              },
+              child: const Text('Simpan & Muat Ulang'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              _api.updateBaseUrl(controller.text);
-              Navigator.pop(context);
-            },
-            child: const Text('Simpan & Muat Ulang'),
-          ),
-        ],
       ),
     );
   }
@@ -231,7 +345,10 @@ class _MainTabPageState extends State<MainTabPage> {
         api: _api,
         selectedRegion: _selectedRegion,
         regions: _regions,
-        onRegionChanged: (region) => setState(() => _selectedRegion = region),
+        onRegionChanged: (region) {
+          setState(() => _selectedRegion = region);
+          _api.refreshAll(kawasan: region == 'Semua Wilayah' ? '' : region);
+        },
         onNavigateTab: (index) => setState(() => _currentIndex = index),
       ),
       LogistikPage(

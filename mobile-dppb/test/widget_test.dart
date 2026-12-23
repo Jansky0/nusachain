@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nusachain_mobile/main.dart';
+import 'package:nusachain_mobile/models/nusachain_models.dart';
 import 'package:nusachain_mobile/screens/beranda_page.dart';
 import 'package:nusachain_mobile/services/api_service.dart';
 import 'package:nusachain_mobile/widgets/nusachain_logo.dart';
@@ -88,5 +89,95 @@ void main() {
     await tester.tap(find.text('Tutup Berita'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  test('National API JSON models parse Laravel /api/v1 payloads accurately', () {
+    final kapal = KapalLogistik.fromJson({
+      'id': 11,
+      'kode_kapal': 'TL-03-KM04',
+      'kawasan': 'Kawasan Barat',
+      'nama_kapal': 'KM Logistik Nusantara 4',
+      'koridor_trayek': 'Trayek T-3 Kepri',
+      'rute_asal': 'Tanjung Priok (Jakarta)',
+      'rute_tujuan': 'Ranai (Natuna)',
+      'lokasi_perairan': 'Laut Natuna Utara',
+      'muatan_utama': 'Beras Medium Bulog',
+      'kapasitas_ton': 420,
+      'eta_tiba': '2026-12-25',
+      'tinggi_gelombang_m': 2.8,
+      'status_pelayaran': 'Tertunda Cuaca',
+      'persentase_progres': 72,
+      'catatan': 'Gelombang tinggi.',
+    });
+    expect(kapal.kawasan, 'Kawasan Barat');
+    expect(kapal.koridorTrayek, 'Trayek T-3 Kepri');
+    expect(kapal.lokasiPerairan, 'Laut Natuna Utara');
+
+    final komoditas = KomoditasHarga.fromJson({
+      'id': 5,
+      'nama_komoditas': 'Beras Medium',
+      'satuan': 'kg',
+      'kawasan': 'Kawasan Timur',
+      'provinsi': 'Maluku',
+      'zona_het': 'Zona 3',
+      'nama_gudang': 'Gudang Bulog Saumlaki',
+      'wilayah': 'Saumlaki (Kep. Tanimbar)',
+      'het_resmi': 13500,
+      'harga_pasar': 16200,
+      'stok_ton': 28.0,
+      'ketahanan_hari': 6,
+      'status_stok': 'Waspada',
+    });
+    expect(komoditas.kawasan, 'Kawasan Timur');
+    expect(komoditas.provinsi, 'Maluku');
+    expect(komoditas.zonaHet, 'Zona 3');
+    expect(komoditas.namaGudang, 'Gudang Bulog Saumlaki');
+
+    final aduanWithTicket = AduanHarga.fromJson({
+      'id': 7,
+      'kode_tiket': '#NC-2026-007',
+      'nama_pelapor': 'Yohana',
+      'kawasan': 'Kawasan Timur',
+      'provinsi': 'Maluku',
+      'wilayah': 'Saumlaki (Kep. Tanimbar)',
+      'lokasi_pasar': 'Pasar Omele',
+      'nama_komoditas': 'Beras Medium',
+      'harga_dilaporkan': 16500,
+      'het_acuan': 13500,
+      'status_verifikasi': 'Menunggu Verifikasi',
+    });
+    expect(aduanWithTicket.kodeTiket, '#NC-2026-007');
+    expect(aduanWithTicket.kawasan, 'Kawasan Timur');
+
+    final aduanFallbackTicket = AduanHarga.fromJson({
+      'id': 42,
+      'nama_pelapor': 'Rendi',
+      'wilayah': 'Kalabahi (Alor)',
+      'lokasi_pasar': 'Pasar Inpres',
+      'nama_komoditas': 'Beras Medium',
+      'harga_dilaporkan': 17500,
+      'het_acuan': 12500,
+      'status_verifikasi': 'Terverifikasi',
+    });
+    expect(aduanFallbackTicket.kodeTiket, '#NC-42');
+    expect(aduanFallbackTicket.kawasan, 'Kawasan Tengah');
+
+    final beritaPelayaran = BeritaLaporan.fromJson({
+      'id': 9,
+      'judul': 'Info Pelayaran Natuna',
+      'kategori': 'Info Pelayaran',
+      'kawasan': 'Kawasan Barat',
+      'wilayah': 'Ranai (Natuna)',
+      'ringkasan': 'Kapal tunda sandar.',
+      'isi_lengkap': 'Gelombang tinggi.',
+      'dampak_sebelum': null,
+      'dampak_sesudah': '',
+      'jumlah_aduan_terkait': 0,
+      'sumber': 'Koordinator Tol Laut',
+      'tanggal_terbit': '2026-12-23',
+    });
+    expect(beritaPelayaran.kawasan, 'Kawasan Barat');
+    expect(beritaPelayaran.dampakSebelum, isNull);
+    expect(beritaPelayaran.dampakSesudah, isNull);
   });
 }
