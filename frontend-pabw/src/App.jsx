@@ -8,6 +8,7 @@ import LogistikFormPage from "./pages/LogistikFormPage";
 import StokGudangPage from "./pages/StokGudangPage";
 import KomoditasPage from "./pages/KomoditasPage";
 import KomoditasFormPage from "./pages/KomoditasFormPage";
+import BeritaPage from "./pages/BeritaPage";
 import AduanPage from "./pages/AduanPage";
 import AduanDetailPage from "./pages/AduanDetailPage";
 import AduanFormPage from "./pages/AduanFormPage";
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/aduan" element={<AduanPage />} />
           <Route path="/aduan/:id" element={<AduanDetailPage />} />
           <Route path="/komoditas" element={<KomoditasPage />} />
+          <Route path="/berita" element={<BeritaPage />} />
 
           <Route
             element={<ProtectedRoute allowedRoles={["admin", "logistik"]} />}

@@ -34,6 +34,18 @@ class KomoditasRequest extends FormRequest
             'konsumsi_harian_ton' => ['sometimes', 'nullable', 'numeric', 'min:0.1'],
             'ketahanan_hari' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'status_stok' => ['sometimes', Rule::in(KomoditasHarga::STATUS_LIST)],
+            'publikasikan_berita_het' => ['sometimes', 'boolean'],
+            'alasan_perubahan_het' => ['required_if:publikasikan_berita_het,true,1', 'nullable', 'string', 'max:500'],
+            'judul_berita_het' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'ringkasan_berita_het' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'isi_berita_het' => ['sometimes', 'nullable', 'string', 'max:5000'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'alasan_perubahan_het.required_if' => 'Alasan penyesuaian HET wajib diisi jika menerbitkan berita.',
         ];
     }
 }

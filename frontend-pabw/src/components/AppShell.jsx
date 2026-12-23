@@ -6,6 +6,7 @@ import { getInitials, roleLabel } from "../utils/format";
 import {
   AnchorIcon,
   ChevronRightIcon,
+  FileTextIcon,
   InboxAlertIcon,
   LayoutGridIcon,
   LogoutIcon,
@@ -58,9 +59,10 @@ function resolveSectionTitle(pathname) {
     return "Aduan Harga / Edit";
   if (pathname.startsWith("/aduan/")) return "Aduan Harga / Detail";
   if (pathname.startsWith("/aduan")) return "Aduan Harga";
-  if (pathname.startsWith("/komoditas/new")) return "Komoditas & Berita / Tambah";
-  if (pathname.startsWith("/komoditas/")) return "Komoditas & Berita / Edit";
-  if (pathname.startsWith("/komoditas")) return "Komoditas & Berita";
+  if (pathname.startsWith("/komoditas/new")) return "Komoditas & HET / Tambah";
+  if (pathname.startsWith("/komoditas/")) return "Komoditas & HET / Edit";
+  if (pathname.startsWith("/komoditas")) return "Komoditas & HET";
+  if (pathname.startsWith("/berita")) return "Berita & Pengumuman";
   if (pathname.startsWith("/petugas/new")) return "Akun Petugas / Tambah";
   if (pathname.startsWith("/petugas/")) return "Akun Petugas / Edit";
   if (pathname.startsWith("/petugas")) return "Akun Petugas";
@@ -213,11 +215,22 @@ function ExpandedSidebarContent({
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <TagIcon className="w-4 h-4 shrink-0 opacity-90" />
-                <span className="truncate">Komoditas &amp; Berita</span>
+                <span className="truncate">Komoditas &amp; HET</span>
               </span>
               {diatasHet > 0 && (
                 <NavBadge text={`${diatasHet} >HET`} tone="neutral" />
               )}
+            </NavLink>
+
+            <NavLink
+              to="/berita"
+              className={sidebarLinkClass}
+              onClick={onNavigate}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <FileTextIcon className="w-4 h-4 shrink-0 opacity-90" />
+                <span className="truncate">Berita &amp; Pengumuman</span>
+              </span>
             </NavLink>
           </div>
         </div>
@@ -411,9 +424,17 @@ function RailSidebarContent({
         <NavLink
           to="/komoditas"
           className={railLinkClass}
-          title="Komoditas & Berita"
+          title="Komoditas & HET"
         >
           <TagIcon className="w-4.5 h-4.5" />
+        </NavLink>
+
+        <NavLink
+          to="/berita"
+          className={railLinkClass}
+          title="Berita & Pengumuman"
+        >
+          <FileTextIcon className="w-4.5 h-4.5" />
         </NavLink>
 
         {isAdmin && (

@@ -217,6 +217,25 @@ class NusaChainApiTest extends TestCase
         $ews->assertCreated()->assertJsonPath('tindakan', 'Operasi Pasar Murah');
         $this->get('/api/ews/'.$ews->json('id').'/dokumen')->assertOk();
 
+        // Update HET dengan publikasi berita tanpa alasan -> 422
+        $komoditas = KomoditasHarga::firstOrFail();
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/komoditas/{$komoditas->id}", [
+                'het_resmi' => $komoditas->het_resmi + 1000,
+                'publikasikan_berita_het' => true,
+            ])->assertStatus(422);
+
+        // Update HET dengan alasan lengkap -> 200 & berita Penyesuaian HET terbit otomatis
+        $hetUpdate = $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/komoditas/{$komoditas->id}", [
+                'het_resmi' => $komoditas->het_resmi + 1000,
+                'publikasikan_berita_het' => true,
+                'alasan_perubahan_het' => 'Penyesuaian Perbadan Pangan terbaru dan biaya distribusi laut 3T.',
+            ]);
+        $hetUpdate->assertOk()
+            ->assertJsonPath('het_resmi', $komoditas->het_resmi + 1000)
+            ->assertJsonPath('berita_terbit.kategori', 'Penyesuaian HET');
+
         // Disperindag DITOLAK pada kewenangan Logistik & Admin (403)
         $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/logistik', ['kode_kapal' => 'NO-ACCESS'])

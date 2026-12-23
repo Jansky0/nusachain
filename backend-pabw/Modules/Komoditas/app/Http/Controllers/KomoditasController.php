@@ -3,6 +3,7 @@
 namespace Modules\Komoditas\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\BeritaLaporan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -77,7 +78,16 @@ class KomoditasController extends Controller
     public function update(KomoditasRequest $request, int|string $id): JsonResponse
     {
         $item = $this->findKomoditas($id);
-        $data = $request->validated();
+        $oldHet = (int) $item->het_resmi;
+        $data = collect($request->validated())
+            ->except([
+                'publikasikan_berita_het',
+                'alasan_perubahan_het',
+                'judul_berita_het',
+                'ringkasan_berita_het',
+                'isi_berita_het',
+            ])
+            ->toArray();
         $data['updated_by'] = $request->user()?->id;
 
         if (! isset($data['ketahanan_hari']) && (isset($data['stok_ton']) || isset($data['konsumsi_harian_ton']))) {
@@ -91,8 +101,43 @@ class KomoditasController extends Controller
         }
 
         $item->update($data);
+        $fresh = $item->fresh()->load('updater:id,name,role');
 
-        return response()->json($item->fresh()->load('updater:id,name,role'));
+        $berita = null;
+        if ($request->boolean('publikasikan_berita_het') && (int) $fresh->het_resmi !== $oldHet) {
+            $arah = $fresh->het_resmi > $oldHet ? 'Naik' : 'Turun';
+            $oldFmt = 'Rp '.number_format($oldHet, 0, ',', '.').'/'.$fresh->satuan;
+            $newFmt = 'Rp '.number_format($fresh->het_resmi, 0, ',', '.').'/'.$fresh->satuan;
+            $alasan = trim((string) $request->input('alasan_perubahan_het', ''));
+
+            $judul = filled($request->input('judul_berita_het'))
+                ? trim((string) $request->input('judul_berita_het'))
+                : "Penyesuaian HET {$fresh->nama_komoditas} di {$fresh->wilayah}: {$arah} menjadi {$newFmt}";
+
+            $ringkasan = filled($request->input('ringkasan_berita_het'))
+                ? trim((string) $request->input('ringkasan_berita_het'))
+                : "HET resmi {$fresh->nama_komoditas} ({$fresh->zona_het}) disesuaikan dari {$oldFmt} menjadi {$newFmt}. Alasan: {$alasan}";
+
+            $isiLengkap = filled($request->input('isi_berita_het'))
+                ? trim((string) $request->input('isi_berita_het'))
+                : "Pemerintah melalui pembaruan acuan regulasi ({$fresh->nomor_sk_bapanas}) menetapkan penyesuaian Harga Eceran Tertinggi (HET) {$fresh->nama_komoditas} wilayah {$fresh->wilayah}, {$fresh->provinsi} ({$fresh->zona_het}) dari {$oldFmt} menjadi {$newFmt}.\n\nAlasan penyesuaian: {$alasan}\n\nMasyarakat diimbau melaporkan melalui aplikasi NusaChain apabila menemukan penjualan di atas batas HET terbaru.";
+
+            $berita = BeritaLaporan::create([
+                'judul' => $judul,
+                'kategori' => 'Penyesuaian HET',
+                'kawasan' => $fresh->kawasan ?? 'Kawasan Tengah',
+                'wilayah' => $fresh->wilayah,
+                'ringkasan' => $ringkasan,
+                'isi_lengkap' => $isiLengkap,
+                'dampak_sebelum' => "HET {$oldFmt}",
+                'dampak_sesudah' => "HET {$newFmt}",
+                'jumlah_aduan_terkait' => 0,
+                'sumber' => $request->user()->instansi ?: 'Disperindag & Satgas Pangan',
+                'tanggal_terbit' => now()->toDateString(),
+            ]);
+        }
+
+        return response()->json($berita ? [...$fresh->toArray(), 'berita_terbit' => $berita] : $fresh);
     }
 
     /**

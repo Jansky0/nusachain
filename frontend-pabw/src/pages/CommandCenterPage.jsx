@@ -242,7 +242,7 @@ export default function CommandCenterPage() {
         <div className="p-3 text-sm text-emerald-800 rounded-md bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
           <span>{noticeMessage}</span>
           <Link
-            to="/komoditas"
+            to="/berita"
             className="text-xs font-medium text-emerald-900 underline underline-offset-2"
           >
             Lihat di Berita &rarr;
