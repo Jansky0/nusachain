@@ -266,3 +266,38 @@ export function UserCheckIcon({ className }) {
     </BaseIcon>
   );
 }
+
+export function PanelLeftIcon({ className }) {
+  return (
+    <BaseIcon className={className}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </BaseIcon>
+  );
+}
+
+export function PanelLeftCloseIcon({ className }) {
+  return (
+    <BaseIcon className={className}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="M15.5 10l-2 2 2 2" />
+    </BaseIcon>
+  );
+}
+
+export function ChevronRightIcon({ className }) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M9.5 6.5L15 12l-5.5 5.5" />
+    </BaseIcon>
+  );
+}
+
+export function XIcon({ className }) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </BaseIcon>
+  );
+}
