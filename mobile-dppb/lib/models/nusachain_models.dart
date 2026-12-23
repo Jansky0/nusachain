@@ -159,6 +159,20 @@ class AduanHarga {
       statusVerifikasi: json['status_verifikasi']?.toString() ?? 'Menunggu Verifikasi',
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'nama_pelapor': namaPelapor,
+      'kawasan': kawasan,
+      if (provinsi != null) 'provinsi': provinsi,
+      'wilayah': wilayah,
+      'lokasi_pasar': lokasiPasar,
+      'nama_komoditas': namaKomoditas,
+      'harga_dilaporkan': hargaDilaporkan,
+      'het_acuan': hetAcuan,
+      'keterangan': keterangan,
+    };
+  }
 }
 
 class BeritaLaporan {

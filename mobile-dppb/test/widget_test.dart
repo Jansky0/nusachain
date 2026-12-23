@@ -3,12 +3,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nusachain_mobile/main.dart';
 import 'package:nusachain_mobile/models/nusachain_models.dart';
 import 'package:nusachain_mobile/screens/beranda_page.dart';
+import 'package:nusachain_mobile/screens/logistik_page.dart';
 import 'package:nusachain_mobile/services/api_service.dart';
+import 'package:nusachain_mobile/services/local_prefs_service.dart';
 import 'package:nusachain_mobile/widgets/nusachain_logo.dart';
 import 'package:nusachain_mobile/widgets/price_trend_chart.dart';
 import 'package:nusachain_mobile/widgets/styled_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   testWidgets(
       'Full NusaChain privacy-safe flow: Splash, Corridor Tracker, Chart, Berita, Notification, & Prefill Lapor',
       (WidgetTester tester) async {
@@ -179,5 +185,82 @@ void main() {
     expect(beritaPelayaran.kawasan, 'Kawasan Barat');
     expect(beritaPelayaran.dampakSebelum, isNull);
     expect(beritaPelayaran.dampakSesudah, isNull);
+  });
+
+  test('AduanHarga.toJson serializes payload cleanly for POST /api/v1/aduan', () {
+    const aduan = AduanHarga(
+      id: 0,
+      namaPelapor: 'Siti Aminah',
+      kawasan: 'Kawasan Timur',
+      provinsi: 'Maluku',
+      wilayah: 'Saumlaki (Kep. Tanimbar)',
+      lokasiPasar: 'Pasar Omele',
+      namaKomoditas: 'Beras Medium',
+      hargaDilaporkan: 16500,
+      hetAcuan: 13500,
+      keterangan: 'Stok menipis',
+      statusVerifikasi: 'Menunggu Verifikasi',
+    );
+
+    final json = aduan.toJson();
+    expect(json['nama_pelapor'], 'Siti Aminah');
+    expect(json['kawasan'], 'Kawasan Timur');
+    expect(json['provinsi'], 'Maluku');
+    expect(json['wilayah'], 'Saumlaki (Kep. Tanimbar)');
+    expect(json['lokasi_pasar'], 'Pasar Omele');
+    expect(json['nama_komoditas'], 'Beras Medium');
+    expect(json['harga_dilaporkan'], 16500);
+    expect(json['het_acuan'], 13500);
+    expect(json['keterangan'], 'Stok menipis');
+    expect(json.containsKey('id'), isFalse);
+
+    const aduanNoProv = AduanHarga(
+      id: 0,
+      namaPelapor: 'Budi',
+      wilayah: 'Kalabahi (Alor)',
+      lokasiPasar: 'Pasar Inpres',
+      namaKomoditas: 'Gula Pasir',
+      hargaDilaporkan: 19000,
+      hetAcuan: 17500,
+      statusVerifikasi: 'Menunggu Verifikasi',
+    );
+    expect(aduanNoProv.toJson().containsKey('provinsi'), isFalse);
+  });
+
+  test('LocalPrefsService saves, reads, and clears preferences', () async {
+    await LocalPrefsService.simpanBaseUrl('https://nusachain.sikc.my.id/api/v1');
+    await LocalPrefsService.simpanKawasan('Kawasan Timur');
+    await LocalPrefsService.simpanNamaPelapor('Andika');
+
+    expect(
+      await LocalPrefsService.ambilBaseUrl(),
+      'https://nusachain.sikc.my.id/api/v1',
+    );
+    expect(await LocalPrefsService.ambilKawasan(), 'Kawasan Timur');
+    expect(await LocalPrefsService.ambilNamaPelapor(), 'Andika');
+
+    await LocalPrefsService.hapusPreferensi();
+
+    expect(await LocalPrefsService.ambilBaseUrl(), isNull);
+    expect(await LocalPrefsService.ambilKawasan(), isNull);
+    expect(await LocalPrefsService.ambilNamaPelapor(), isNull);
+  });
+
+  testWidgets('LogistikPage FutureBuilder renders vessel data cleanly',
+      (WidgetTester tester) async {
+    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LogistikPage(api: api),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byType(FutureBuilder<List<KapalLogistik>>), findsOneWidget);
+    expect(find.text('KM Logistik Nusantara 3'), findsWidgets);
   });
 }

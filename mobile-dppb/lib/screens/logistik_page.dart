@@ -20,25 +20,37 @@ class LogistikPage extends StatefulWidget {
 
 class _LogistikPageState extends State<LogistikPage> {
   String _selectedFilter = 'Semua';
+  late Future<List<KapalLogistik>> _futureKapal;
+
+  @override
+  void initState() {
+    super.initState();
+    _futureKapal = _loadKapal();
+  }
+
+  @override
+  void didUpdateWidget(covariant LogistikPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedRegion != oldWidget.selectedRegion) {
+      _retryLoad();
+    }
+  }
+
+  Future<List<KapalLogistik>> _loadKapal() {
+    return widget.api.fetchDaftarKapal(
+      kawasan: widget.selectedRegion == 'Semua Wilayah' ? '' : widget.selectedRegion,
+    );
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _futureKapal = _loadKapal();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final filters = ['Semua', 'Berlayar', 'Tertunda Cuaca', 'Bersandar'];
-    final allVessels = widget.api.kapals.where((k) {
-      if (widget.selectedRegion == 'Semua Wilayah') return true;
-      return k.kawasan == widget.selectedRegion;
-    }).toList();
-    final filtered = allVessels.where((k) {
-      if (_selectedFilter == 'Semua') return true;
-      return k.statusPelayaran == _selectedFilter;
-    }).toList();
-
-    final countBerlayar =
-        allVessels.where((k) => k.statusPelayaran == 'Berlayar').length;
-    final countTertunda =
-        allVessels.where((k) => k.statusPelayaran == 'Tertunda Cuaca').length;
-    final countBersandar =
-        allVessels.where((k) => k.statusPelayaran == 'Bersandar').length;
 
     return Column(
       children: [
@@ -71,114 +83,170 @@ class _LogistikPageState extends State<LogistikPage> {
         ),
         const Divider(height: 1, color: AppTheme.border),
         Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => widget.api.refreshAll(),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                // Security & Corridor Summary Card (No GPS Map)
-                StyledCard(
-                  padding: const EdgeInsets.all(15),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: AppTheme.primarySoft,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.verified_user_outlined,
-                              color: AppTheme.primary,
-                              size: 19,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Keamanan Pelayaran Aktif',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text(
-                                  'Koordinat GPS disamarkan untuk cegah risiko pembajakan; warga memantau koridor & ETA sandar.',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppTheme.textSecondary,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _CountPill(
-                              count: countBerlayar,
-                              label: 'Berlayar',
-                              bg: AppTheme.primarySoft,
-                              fg: AppTheme.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _CountPill(
-                              count: countTertunda,
-                              label: 'Tertunda',
-                              bg: AppTheme.dangerSoft,
-                              fg: AppTheme.danger,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _CountPill(
-                              count: countBersandar,
-                              label: 'Bersandar',
-                              bg: AppTheme.successSoft,
-                              fg: AppTheme.success,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+          child: FutureBuilder<List<KapalLogistik>>(
+            future: _futureKapal,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              if (snapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.wifi_off, size: 48, color: AppTheme.danger),
+                        const SizedBox(height: 12),
+                        Text(
+                          snapshot.error.toString(),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppTheme.textSecondary),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: _retryLoad,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
                   ),
+                );
+              }
+
+              final allVessels = (snapshot.data ?? widget.api.kapals).where((k) {
+                if (widget.selectedRegion == 'Semua Wilayah') return true;
+                return k.kawasan == widget.selectedRegion;
+              }).toList();
+              final filtered = allVessels.where((k) {
+                if (_selectedFilter == 'Semua') return true;
+                return k.statusPelayaran == _selectedFilter;
+              }).toList();
+
+              final countBerlayar =
+                  allVessels.where((k) => k.statusPelayaran == 'Berlayar').length;
+              final countTertunda =
+                  allVessels.where((k) => k.statusPelayaran == 'Tertunda Cuaca').length;
+              final countBersandar =
+                  allVessels.where((k) => k.statusPelayaran == 'Bersandar').length;
+
+              return RefreshIndicator(
+                onRefresh: () async {
+                  _retryLoad();
+                  await _futureKapal;
+                },
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    // Security & Corridor Summary Card (No GPS Map)
+                    StyledCard(
+                      padding: const EdgeInsets.all(15),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primarySoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.verified_user_outlined,
+                                  color: AppTheme.primary,
+                                  size: 19,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Keamanan Pelayaran Aktif',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Koordinat GPS disamarkan untuk cegah risiko pembajakan; warga memantau koridor & ETA sandar.',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppTheme.textSecondary,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _CountPill(
+                                  count: countBerlayar,
+                                  label: 'Berlayar',
+                                  bg: AppTheme.primarySoft,
+                                  fg: AppTheme.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _CountPill(
+                                  count: countTertunda,
+                                  label: 'Tertunda',
+                                  bg: AppTheme.dangerSoft,
+                                  fg: AppTheme.danger,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _CountPill(
+                                  count: countBersandar,
+                                  label: 'Bersandar',
+                                  bg: AppTheme.successSoft,
+                                  fg: AppTheme.success,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (filtered.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: Text(
+                            'Tidak ada kapal dengan status ini.',
+                            style: TextStyle(color: AppTheme.textSecondary),
+                          ),
+                        ),
+                      )
+                    else
+                      ...filtered.map(
+                        (kapal) => Padding(
+                          padding: const EdgeInsets.only(bottom: 13),
+                          child: _VesselBoardingCard(
+                            kapal: kapal,
+                            onTap: () => _showDetailSheet(context, kapal),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                if (filtered.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(
-                      child: Text(
-                        'Tidak ada kapal dengan status ini.',
-                        style: TextStyle(color: AppTheme.textSecondary),
-                      ),
-                    ),
-                  )
-                else
-                  ...filtered.map(
-                    (kapal) => Padding(
-                      padding: const EdgeInsets.only(bottom: 13),
-                      child: _VesselBoardingCard(
-                        kapal: kapal,
-                        onTap: () => _showDetailSheet(context, kapal),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ],

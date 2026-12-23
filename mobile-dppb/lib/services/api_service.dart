@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/nusachain_models.dart';
+import 'local_prefs_service.dart';
 
 class ApiService extends ChangeNotifier {
   String _baseUrl;
@@ -34,13 +35,75 @@ class ApiService extends ChangeNotifier {
 
   String get baseUrl => _baseUrl;
 
+  Future<String?> loadSavedPreferences() async {
+    final savedUrl = await LocalPrefsService.ambilBaseUrl();
+    if (savedUrl != null && savedUrl.isNotEmpty) {
+      _baseUrl = savedUrl.replaceAll(RegExp(r'/+$'), '');
+    }
+    final savedKawasan = await LocalPrefsService.ambilKawasan();
+    if (savedKawasan != null && savedKawasan.isNotEmpty) {
+      activeKawasan =
+          savedKawasan == 'Semua Wilayah' ? null : savedKawasan;
+    }
+    notifyListeners();
+    return savedKawasan;
+  }
+
   void updateBaseUrl(String newUrl) {
     final cleaned = newUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (cleaned.isNotEmpty) {
       _baseUrl = cleaned;
+      LocalPrefsService.simpanBaseUrl(cleaned);
       notifyListeners();
       refreshAll();
     }
+  }
+
+  Future<List<KapalLogistik>> fetchDaftarKapal({
+    String? kawasan,
+    bool throwOnError = false,
+  }) async {
+    final normalized = (kawasan ?? activeKawasan ?? '').trim();
+    final filterKawasan =
+        (normalized.isEmpty || normalized == 'Semua Wilayah') ? null : normalized;
+    final query = filterKawasan != null
+        ? '?kawasan=${Uri.encodeQueryComponent(filterKawasan)}'
+        : '';
+
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$_baseUrl/logistik$query'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 3));
+
+      if (response.statusCode == 200) {
+        final list = (jsonDecode(response.body) as List<dynamic>)
+            .map((e) => KapalLogistik.fromJson(e as Map<String, dynamic>))
+            .toList();
+        kapals = list;
+        isOffline = false;
+        lastError = null;
+        lastSyncedAt = DateTime.now();
+        return list;
+      }
+
+      if (throwOnError) {
+        throw Exception('Gagal memuat daftar kapal dari $_baseUrl (HTTP ${response.statusCode})');
+      }
+    } catch (e) {
+      if (throwOnError) {
+        throw Exception('Gagal memuat daftar kapal dari $_baseUrl');
+      }
+    }
+
+    if (filterKawasan == null) return kapals;
+    final filtered = kapals.where((k) => k.kawasan == filterKawasan).toList();
+    return filtered;
   }
 
   Future<void> refreshAll({String? kawasan}) async {
@@ -141,20 +204,25 @@ class ApiService extends ChangeNotifier {
     String? kawasan,
     String? keterangan,
   }) async {
-    try {
-      final payload = <String, dynamic>{
-        'nama_pelapor': namaPelapor,
-        'wilayah': wilayah,
-        'lokasi_pasar': lokasiPasar,
-        'nama_komoditas': namaKomoditas,
-        'harga_dilaporkan': hargaDilaporkan,
-        'het_acuan': hetAcuan,
-        'keterangan': keterangan,
-      };
-      if (kawasan != null && kawasan.trim().isNotEmpty) {
-        payload['kawasan'] = kawasan.trim();
-      }
+    final resolvedKawasan =
+        (kawasan != null && kawasan.trim().isNotEmpty)
+            ? kawasan.trim()
+            : (activeKawasan ?? 'Kawasan Tengah');
 
+    final aduanDraft = AduanHarga(
+      id: 0,
+      namaPelapor: namaPelapor,
+      kawasan: resolvedKawasan,
+      wilayah: wilayah,
+      lokasiPasar: lokasiPasar,
+      namaKomoditas: namaKomoditas,
+      hargaDilaporkan: hargaDilaporkan,
+      hetAcuan: hetAcuan,
+      keterangan: keterangan,
+      statusVerifikasi: 'Menunggu Verifikasi',
+    );
+
+    try {
       final response = await http
           .post(
             Uri.parse('$_baseUrl/aduan'),
@@ -162,7 +230,7 @@ class ApiService extends ChangeNotifier {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
-            body: jsonEncode(payload),
+            body: jsonEncode(aduanDraft.toJson()),
           )
           .timeout(const Duration(seconds: 4));
 
@@ -175,10 +243,6 @@ class ApiService extends ChangeNotifier {
       // Fall through to offline local save so field demos never fail.
     }
 
-    final resolvedKawasan =
-        (kawasan != null && kawasan.trim().isNotEmpty)
-            ? kawasan.trim()
-            : (activeKawasan ?? 'Kawasan Tengah');
     final nowId = DateTime.now().millisecondsSinceEpoch;
     final localItem = AduanHarga(
       id: nowId,

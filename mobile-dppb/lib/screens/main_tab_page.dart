@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/local_prefs_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/nusachain_logo.dart';
 import 'beranda_page.dart';
@@ -41,8 +42,19 @@ class _MainTabPageState extends State<MainTabPage> {
     _api = widget.apiService ?? ApiService();
     _api.addListener(_onApiChanged);
     if (widget.apiService == null) {
-      _api.refreshAll();
+      _initApp();
     }
+  }
+
+  Future<void> _initApp() async {
+    final savedKawasan = await _api.loadSavedPreferences();
+    if (!mounted) return;
+    if (savedKawasan != null && _regions.contains(savedKawasan)) {
+      setState(() => _selectedRegion = savedKawasan);
+    }
+    await _api.refreshAll(
+      kawasan: _selectedRegion == 'Semua Wilayah' ? '' : _selectedRegion,
+    );
   }
 
   @override
@@ -347,6 +359,7 @@ class _MainTabPageState extends State<MainTabPage> {
         regions: _regions,
         onRegionChanged: (region) {
           setState(() => _selectedRegion = region);
+          LocalPrefsService.simpanKawasan(region);
           _api.refreshAll(kawasan: region == 'Semua Wilayah' ? '' : region);
         },
         onNavigateTab: (index) => setState(() => _currentIndex = index),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/nusachain_models.dart';
 import '../services/api_service.dart';
+import '../services/local_prefs_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/styled_card.dart';
 
@@ -61,6 +62,19 @@ class _LaporPageState extends State<LaporPage> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    _loadSavedName();
+  }
+
+  Future<void> _loadSavedName() async {
+    final savedName = await LocalPrefsService.ambilNamaPelapor();
+    if (mounted && savedName != null && savedName.isNotEmpty) {
+      _namaController.text = savedName;
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant LaporPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.prefillTick != oldWidget.prefillTick) {
@@ -107,9 +121,12 @@ class _LaporPageState extends State<LaporPage> {
     final harga = int.parse(_hargaController.text.trim());
     final het = int.parse(_hetController.text.trim());
 
+    final namaPelapor = _namaController.text.trim();
+    await LocalPrefsService.simpanNamaPelapor(namaPelapor);
+
     setState(() => _submitting = true);
     final sentToServer = await widget.api.submitAduan(
-      namaPelapor: _namaController.text.trim(),
+      namaPelapor: namaPelapor,
       wilayah: _wilayahController.text.trim(),
       lokasiPasar: pasar,
       namaKomoditas: komoditas,
