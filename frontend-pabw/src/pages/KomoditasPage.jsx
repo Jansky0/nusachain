@@ -134,11 +134,18 @@ export default function KomoditasPage() {
     }
   }
 
+  const diatasHetCount = items.filter((i) => Number(i.selisih_het || 0) > 0).length;
+  const avgDisparitas =
+    items.length > 0
+      ? items.reduce((sum, i) => sum + Number(i.persen_disparitas || 0), 0) /
+        items.length
+      : 0;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
             Komoditas &amp; Berita
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -172,6 +179,37 @@ export default function KomoditasPage() {
           )}
         </div>
       </div>
+
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Komoditas terpantau</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {items.length}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Di atas HET resmi</div>
+          <div
+            className={`font-display text-2xl font-bold mt-1 tabular-nums ${
+              diatasHetCount > 0 ? "text-red-700" : "text-slate-950"
+            }`}
+          >
+            {diatasHetCount}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Rata-rata disparitas</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            +{avgDisparitas.toFixed(1)}%
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Rilis berita tindak lanjut</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {beritas.length}
+          </div>
+        </div>
+      </section>
 
       {/* Clean Underline Tabs */}
       <div className="border-b border-[#dfe4ea] flex gap-6 text-sm">

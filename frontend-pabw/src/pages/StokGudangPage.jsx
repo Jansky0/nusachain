@@ -113,11 +113,21 @@ export default function StokGudangPage() {
     return items.filter((i) => i.status_stok === value).length;
   }
 
+  const totalStok = items.reduce((sum, i) => sum + Number(i.stok_ton || 0), 0);
+  const totalKapasitas = items.reduce(
+    (sum, i) => sum + Number(i.kapasitas_gudang_ton || 0),
+    0,
+  );
+  const pctTerpakai =
+    totalKapasitas > 0 ? Math.round((totalStok / totalKapasitas) * 100) : 0;
+  const totalKritis = tabCount("Kritis");
+  const totalAman = tabCount("Aman");
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
             Stok Gudang
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -130,6 +140,37 @@ export default function StokGudangPage() {
           </span>
         )}
       </div>
+
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Total volume stok</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {totalStok.toFixed(1)} ton
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Kapasitas terpakai</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {pctTerpakai}%
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Gudang kritis (&lt;4 hr)</div>
+          <div
+            className={`font-display text-2xl font-bold mt-1 tabular-nums ${
+              totalKritis > 0 ? "text-red-700" : "text-slate-950"
+            }`}
+          >
+            {totalKritis}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Gudang aman (&gt;7 hr)</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {totalAman}
+          </div>
+        </div>
+      </section>
 
       {message && (
         <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md">

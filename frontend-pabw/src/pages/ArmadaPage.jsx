@@ -86,11 +86,18 @@ export default function ArmadaPage() {
     return kapals.filter((k) => k.status_pelayaran === value).length;
   }
 
+  const totalBerlayar = tabCount("Berlayar");
+  const totalTertunda = tabCount("Tertunda Cuaca");
+  const maxWaveHeight = kapals.reduce(
+    (max, k) => Math.max(max, Number(k.tinggi_gelombang_m || 0)),
+    0,
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
             Armada Kapal
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -108,6 +115,41 @@ export default function ArmadaPage() {
           </span>
         )}
       </div>
+
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Total armada</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {kapals.length}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Sedang berlayar</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {totalBerlayar}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Tertunda cuaca</div>
+          <div
+            className={`font-display text-2xl font-bold mt-1 tabular-nums ${
+              totalTertunda > 0 ? "text-red-700" : "text-slate-950"
+            }`}
+          >
+            {totalTertunda}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Gelombang tertinggi</div>
+          <div
+            className={`font-display text-2xl font-bold mt-1 tabular-nums ${
+              maxWaveHeight >= 2.5 ? "text-red-700" : "text-slate-950"
+            }`}
+          >
+            {maxWaveHeight.toFixed(1)} m
+          </div>
+        </div>
+      </section>
 
       {message && (
         <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md">

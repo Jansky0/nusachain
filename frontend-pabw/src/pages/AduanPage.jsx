@@ -82,11 +82,26 @@ export default function AduanPage() {
     return aduans.filter((a) => a.status_verifikasi === value).length;
   }
 
+  const menungguCount = tabCount("Menunggu Verifikasi");
+  const selesaiCount =
+    tabCount("Terverifikasi") + tabCount("Ditindaklanjuti");
+  const avgSelisih =
+    aduans.length > 0
+      ? Math.round(
+          aduans.reduce(
+            (sum, a) =>
+              sum +
+              Math.max(0, Number(a.harga_dilaporkan || 0) - Number(a.het_acuan || 0)),
+            0,
+          ) / aduans.length,
+        )
+      : 0;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
             Aduan Harga
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -104,6 +119,39 @@ export default function AduanPage() {
           </span>
         )}
       </div>
+
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Total tiket masuk</div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {aduans.length}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Menunggu verifikasi</div>
+          <div
+            className={`font-display text-2xl font-bold mt-1 tabular-nums ${
+              menungguCount > 0 ? "text-amber-700" : "text-slate-950"
+            }`}
+          >
+            {menungguCount}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">
+            Terverifikasi &amp; tindak lanjut
+          </div>
+          <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
+            {selesaiCount}
+          </div>
+        </div>
+        <div className="px-5 py-3.5">
+          <div className="text-xs text-slate-500">Rata-rata selisih HET</div>
+          <div className="font-display text-2xl font-bold text-red-700 mt-1 tabular-nums">
+            +{formatRupiah(avgSelisih)}
+          </div>
+        </div>
+      </section>
 
       {message && (
         <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md">

@@ -4,11 +4,40 @@ import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import MaritimeMap from "../components/MaritimeMap";
 import EwsDecisionModal from "../components/EwsDecisionModal";
-import { formatDate, formatRupiah, statusDotColor } from "../utils/format";
 import {
-  KAWASAN_OPTIONS,
-  defaultKawasanFromUser,
-} from "../utils/indonesiaRegions";
+  PriceHetAxisChart,
+  StatusDonutCard,
+} from "../components/AnalyticsCharts";
+import { formatDate, formatRupiah, statusDotColor } from "../utils/format";
+import { defaultKawasanFromUser } from "../utils/indonesiaRegions";
+
+const REGION_CARDS = [
+  {
+    value: "Kawasan Barat",
+    shortLabel: "Barat",
+    title: "Kawasan Barat",
+    coverage: "Sumatera & Kepulauan Riau",
+  },
+  {
+    value: "Kawasan Tengah",
+    shortLabel: "Tengah",
+    title: "Kawasan Tengah",
+    coverage: "Kalimantan, Sulawesi & NTT",
+  },
+  {
+    value: "Kawasan Timur",
+    shortLabel: "Timur",
+    title: "Kawasan Timur",
+    coverage: "Maluku & Papua",
+  },
+];
+
+const SCOPE_TABS = [
+  { value: "", label: "Seluruh Indonesia" },
+  { value: "Kawasan Barat", label: "Barat" },
+  { value: "Kawasan Tengah", label: "Tengah" },
+  { value: "Kawasan Timur", label: "Timur" },
+];
 
 export default function CommandCenterPage() {
   const { user, canManageLogistik, canManageDisperindag } = useAuth();
@@ -20,9 +49,9 @@ export default function CommandCenterPage() {
     return defaultKawasanFromUser(user);
   });
   const [overview, setOverview] = useState(null);
-  const [kapals, setKapals] = useState([]);
-  const [komoditas, setKomoditas] = useState([]);
-  const [aduans, setAduans] = useState([]);
+  const [allKapals, setAllKapals] = useState([]);
+  const [allKomoditas, setAllKomoditas] = useState([]);
+  const [allAduans, setAllAduans] = useState([]);
   const [selectedVesselId, setSelectedVesselId] = useState(() => {
     const param = searchParams.get("vessel");
     return param ? Number(param) : null;
@@ -40,15 +69,15 @@ export default function CommandCenterPage() {
         const query = kawasan ? `?kawasan=${encodeURIComponent(kawasan)}` : "";
         const [ovRes, logRes, komRes, aduRes] = await Promise.all([
           apiRequest(`/command-center${query}`),
-          apiRequest(`/logistik${query}`),
-          apiRequest(`/komoditas${query}`),
-          apiRequest(`/aduan${query}`),
+          apiRequest("/logistik"),
+          apiRequest("/komoditas"),
+          apiRequest("/aduan"),
         ]);
         if (!active) return;
         setOverview(ovRes);
-        setKapals(Array.isArray(logRes) ? logRes : []);
-        setKomoditas(Array.isArray(komRes) ? komRes : []);
-        setAduans(Array.isArray(aduRes) ? aduRes : []);
+        setAllKapals(Array.isArray(logRes) ? logRes : []);
+        setAllKomoditas(Array.isArray(komRes) ? komRes : []);
+        setAllAduans(Array.isArray(aduRes) ? aduRes : []);
         setError("");
       } catch (err) {
         if (!active) return;
@@ -65,25 +94,105 @@ export default function CommandCenterPage() {
     };
   }, [kawasan, reloadKey]);
 
+  const regionSummaries = useMemo(() => {
+    return REGION_CARDS.map((card) => {
+      const kShips = allKapals.filter((k) => k.kawasan === card.value);
+      const kStocks = allKomoditas.filter((c) => c.kawasan === card.value);
+      const kReports = allAduans.filter((a) => a.kawasan === card.value);
+
+      const delayed = kShips.filter(
+        (k) => k.status_pelayaran === "Tertunda Cuaca",
+      ).length;
+      const maxWave = kShips.reduce(
+        (max, k) => Math.max(max, Number(k.tinggi_gelombang_m || 0)),
+        0,
+      );
+      const minDays =
+        kStocks.length > 0
+          ? Math.min(...kStocks.map((c) => Number(c.ketahanan_hari ?? 0)))
+          : 0;
+      const waitingReports = kReports.filter(
+        (a) => a.status_verifikasi === "Menunggu Verifikasi",
+      ).length;
+
+      let status = "Normal";
+      let dotColor = "bg-emerald-500";
+      let statusTextColor = "text-emerald-700";
+      if (kStocks.length > 0 && minDays < 4 && delayed > 0) {
+        status = "Siaga 1";
+        dotColor = "bg-red-600";
+        statusTextColor = "text-red-700";
+      } else if ((kStocks.length > 0 && minDays < 4) || maxWave >= 2.5 || delayed > 0) {
+        status = "Waspada";
+        dotColor = "bg-amber-500";
+        statusTextColor = "text-amber-700";
+      }
+
+      return {
+        ...card,
+        totalShips: kShips.length,
+        delayed,
+        maxWave,
+        minDays,
+        waitingReports,
+        status,
+        dotColor,
+        statusTextColor,
+      };
+    });
+  }, [allKapals, allKomoditas, allAduans]);
+
+  const kapals = useMemo(
+    () =>
+      kawasan ? allKapals.filter((k) => k.kawasan === kawasan) : allKapals,
+    [allKapals, kawasan],
+  );
+
+  const komoditas = useMemo(
+    () =>
+      kawasan
+        ? allKomoditas.filter((c) => c.kawasan === kawasan)
+        : allKomoditas,
+    [allKomoditas, kawasan],
+  );
+
+  const aduans = useMemo(
+    () => (kawasan ? allAduans.filter((a) => a.kawasan === kawasan) : allAduans),
+    [allAduans, kawasan],
+  );
+
   const priceComparisonRows = useMemo(() => {
     return [...komoditas]
       .sort((a, b) => Number(b.persen_disparitas) - Number(a.persen_disparitas))
       .slice(0, 6);
   }, [komoditas]);
 
-  const maxChartPrice = useMemo(() => {
-    return Math.max(
-      ...priceComparisonRows.map((r) =>
-        Math.max(Number(r.harga_pasar || 0), Number(r.het_resmi || 0)),
-      ),
-      1,
-    );
-  }, [priceComparisonRows]);
+  const fleetDonutSegments = useMemo(() => {
+    const berlayar = kapals.filter(
+      (k) => k.status_pelayaran === "Berlayar",
+    ).length;
+    const tertunda = kapals.filter(
+      (k) => k.status_pelayaran === "Tertunda Cuaca",
+    ).length;
+    const bersandar = kapals.filter(
+      (k) => k.status_pelayaran === "Bersandar",
+    ).length;
+    return [
+      { label: "Berlayar", value: berlayar, color: "#0f4c81" },
+      { label: "Tertunda Cuaca", value: tertunda, color: "#dc2626" },
+      { label: "Bersandar", value: bersandar, color: "#059669" },
+    ];
+  }, [kapals]);
 
-  const warehouseRows = useMemo(() => {
-    return [...komoditas]
-      .sort((a, b) => Number(a.ketahanan_hari) - Number(b.ketahanan_hari))
-      .slice(0, 6);
+  const stockDonutSegments = useMemo(() => {
+    const aman = komoditas.filter((c) => c.status_stok === "Aman").length;
+    const waspada = komoditas.filter((c) => c.status_stok === "Waspada").length;
+    const kritis = komoditas.filter((c) => c.status_stok === "Kritis").length;
+    return [
+      { label: "Aman (> 7 hr)", value: aman, color: "#059669" },
+      { label: "Waspada (4-7 hr)", value: waspada, color: "#d97706" },
+      { label: "Kritis (< 4 hr)", value: kritis, color: "#dc2626" },
+    ];
   }, [komoditas]);
 
   function handleKawasanChange(nextValue) {
@@ -102,7 +211,12 @@ export default function CommandCenterPage() {
   if (loading) {
     return (
       <div className="space-y-5 animate-pulse">
-        <div className="h-10 w-64 bg-slate-200 rounded" />
+        <div className="h-12 w-72 bg-slate-200 rounded-md" />
+        <div className="grid md:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-32 bg-slate-200 rounded-lg" />
+          ))}
+        </div>
         <div className="h-24 bg-slate-200 rounded-lg" />
         <div className="h-[468px] bg-slate-200 rounded-lg" />
       </div>
@@ -121,55 +235,137 @@ export default function CommandCenterPage() {
         </div>
       )}
 
-      {/* Clean Page Header (No uppercase eyebrow) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Header + Segmented Scope Pills + Primary Action */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
             Ringkasan Operasional
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Pemantauan logistik maritim, cadangan gudang Bulog, dan disparitas HET wilayah 3T.
+          <p className="text-sm text-slate-600 mt-1">
+            Pemantauan distribusi Tol Laut, stok gudang penyangga, dan disparitas HET wilayah 3T Indonesia.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={kawasan}
-            onChange={(e) => handleKawasanChange(e.target.value)}
-            aria-label="Filter kawasan Indonesia"
-            className="nc-select px-3 py-1.5 text-sm font-medium"
-          >
-            {KAWASAN_OPTIONS.map((opt) => (
-              <option key={opt.value || "all"} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex bg-slate-200/75 p-0.5 rounded-lg border border-slate-200 text-xs">
+            {SCOPE_TABS.map((tab) => {
+              const active = kawasan === tab.value;
+              return (
+                <button
+                  key={tab.value || "all"}
+                  type="button"
+                  onClick={() => handleKawasanChange(tab.value)}
+                  className={`px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-white text-slate-950 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
           {canManageDisperindag && (
             <button
               type="button"
               onClick={() => setModalOpen(true)}
-              className="nc-btn-primary px-3.5 py-1.5 text-sm"
+              className="nc-btn-primary px-3.5 py-2 text-sm"
             >
               Keputusan EWS
             </button>
           )}
           {!canManageDisperindag && canManageLogistik && (
-            <Link to="/gudang" className="nc-btn-primary px-3.5 py-1.5 text-sm">
+            <Link to="/gudang" className="nc-btn-primary px-3.5 py-2 text-sm">
               Perbarui Stok
             </Link>
           )}
         </div>
       </div>
 
-      {/* Restrained Inline EWS Callout (Only when Siaga/Waspada, zero stripe/icon box) */}
+      {/* 3 Interactive Indonesian Region Summary Cards */}
+      <section className="grid md:grid-cols-3 gap-4" aria-label="Pilih kawasan operasional">
+        {regionSummaries.map((region) => {
+          const isActive = kawasan === region.value;
+          return (
+            <button
+              key={region.value}
+              type="button"
+              onClick={() =>
+                handleKawasanChange(isActive ? "" : region.value)
+              }
+              className={`text-left p-4 nc-region-card ${
+                isActive ? "nc-region-card-active" : ""
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {region.title}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {region.coverage}
+                  </p>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0">
+                  <span className={`w-2 h-2 rounded-full ${region.dotColor}`} />
+                  <span className={region.statusTextColor}>
+                    {region.status}
+                  </span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 tabular-nums">
+                <div>
+                  <div className="text-[11px] text-slate-500">Armada</div>
+                  <div className="font-display text-lg font-bold text-slate-950 mt-0.5">
+                    {region.totalShips}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">Stok Min</div>
+                  <div
+                    className={`font-display text-lg font-bold mt-0.5 ${
+                      region.minDays < 4 ? "text-red-700" : "text-slate-950"
+                    }`}
+                  >
+                    {region.minDays} hr
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">Ombak Maks</div>
+                  <div
+                    className={`font-display text-lg font-bold mt-0.5 ${
+                      region.maxWave >= 2.5 ? "text-red-700" : "text-slate-950"
+                    }`}
+                  >
+                    {region.maxWave.toFixed(1)} m
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 mt-3 text-[11px] text-slate-500 tabular-nums">
+                <span>
+                  {region.delayed} kapal tertunda · {region.waitingReports} aduan menunggu
+                </span>
+                <span className="font-medium text-slate-700 shrink-0">
+                  {isActive ? "Dipilih" : "Lihat →"}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Restrained Inline EWS Callout */}
       {(isSiaga || isWaspada) && (
         <div
           className={`rounded-lg border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
             isSiaga
-              ? "bg-red-50/70 border-red-200 text-slate-800"
-              : "bg-amber-50/70 border-amber-200 text-slate-800"
+              ? "bg-red-50/75 border-red-200 text-slate-800"
+              : "bg-amber-50/75 border-amber-200 text-slate-800"
           }`}
         >
           <div className="flex items-start sm:items-center gap-2.5">
@@ -190,7 +386,7 @@ export default function CommandCenterPage() {
             <button
               type="button"
               onClick={() => setModalOpen(true)}
-              className="font-medium text-slate-900 underline underline-offset-2 hover:text-primary-700 shrink-0 cursor-pointer"
+              className="font-semibold text-slate-900 underline underline-offset-2 hover:text-[#0f4c81] shrink-0 cursor-pointer"
             >
               Catat keputusan &rarr;
             </button>
@@ -198,17 +394,17 @@ export default function CommandCenterPage() {
         </div>
       )}
 
-      {/* Unified Hairline 4-Metric Strip (Zero rainbow top bars, zero icon boxes) */}
+      {/* Unified Hairline 4-KPI Strip */}
       <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
         <div className="px-5 py-4">
           <div className="text-xs font-medium text-slate-500">
             Ketahanan stok terendah
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-2xl font-semibold text-slate-900 tracking-tight">
+            <span className="font-display text-3xl font-bold text-slate-950 tracking-tight">
               {overview?.ketahanan_terendah_hari ?? 0}
             </span>
-            <span className="text-sm text-slate-500">hari</span>
+            <span className="text-sm font-medium text-slate-500">hari</span>
           </div>
           <div className="text-xs text-slate-500 mt-1 tabular-nums">
             {overview?.total_stok_ton ?? 0} dari {overview?.total_kapasitas_ton ?? 0} ton terisi
@@ -220,17 +416,17 @@ export default function CommandCenterPage() {
             Armada Tol Laut
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-2xl font-semibold text-slate-900 tracking-tight">
+            <span className="font-display text-3xl font-bold text-slate-950 tracking-tight">
               {overview?.total_kapal ?? 0}
             </span>
-            <span className="text-sm text-slate-500">kapal</span>
+            <span className="text-sm font-medium text-slate-500">kapal</span>
           </div>
           <div className="text-xs text-slate-500 mt-1 tabular-nums">
             {overview?.kapal_berlayar ?? 0} berlayar ·{" "}
             <span
               className={
                 Number(overview?.kapal_tertunda ?? 0) > 0
-                  ? "text-red-700 font-medium"
+                  ? "text-red-700 font-semibold"
                   : ""
               }
             >
@@ -245,8 +441,8 @@ export default function CommandCenterPage() {
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
             <span
-              className={`text-2xl font-semibold tracking-tight ${
-                maxDisparitas > 15 ? "text-red-700" : "text-slate-900"
+              className={`font-display text-3xl font-bold tracking-tight ${
+                maxDisparitas > 15 ? "text-red-700" : "text-slate-950"
               }`}
             >
               +{maxDisparitas.toFixed(1)}%
@@ -264,10 +460,10 @@ export default function CommandCenterPage() {
             Verifikasi aduan warga
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-2xl font-semibold text-slate-900 tracking-tight">
+            <span className="font-display text-3xl font-bold text-slate-950 tracking-tight">
               {overview?.aduan_menunggu ?? 0}
             </span>
-            <span className="text-sm text-slate-500">menunggu</span>
+            <span className="text-sm font-medium text-slate-500">menunggu</span>
           </div>
           <div className="text-xs text-slate-500 mt-1 tabular-nums">
             {overview?.aduan_terverifikasi ?? 0} selesai dari{" "}
@@ -285,165 +481,26 @@ export default function CommandCenterPage() {
         canEditLogistik={canManageLogistik}
       />
 
-      {/* Analytical Visualization Row: Price vs HET Bar Chart + Warehouse Endurance */}
+      {/* Real SVG Analytics Section: Paired Axis Price Chart + 2 Donut Charts */}
       <div className="grid lg:grid-cols-12 gap-5 items-start">
-        <section className="lg:col-span-7 nc-card overflow-hidden">
-          <div className="nc-card-header px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Perbandingan Harga Pasar vs HET Bapanas
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Komoditas dengan selisih harga tertinggi terhadap batas HET resmi.
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-              <span className="inline-block w-0.5 h-3.5 bg-slate-900" />
-              <span>Batas HET resmi</span>
-            </div>
-          </div>
+        <div className="lg:col-span-7">
+          <PriceHetAxisChart items={priceComparisonRows} />
+        </div>
 
-          <div className="p-5 space-y-4">
-            {priceComparisonRows.length === 0 ? (
-              <div className="py-6 text-sm text-slate-500 text-center">
-                Belum ada data harga komoditas di kawasan ini.
-              </div>
-            ) : (
-              priceComparisonRows.map((item) => {
-                const marketPct = Math.min(
-                  100,
-                  (Number(item.harga_pasar || 0) / maxChartPrice) * 100,
-                );
-                const hetPct = Math.min(
-                  100,
-                  (Number(item.het_resmi || 0) / maxChartPrice) * 100,
-                );
-                const disp = Number(item.persen_disparitas ?? 0);
-                const barColor =
-                  disp >= 20
-                    ? "#dc2626"
-                    : disp > 5
-                      ? "#d97706"
-                      : "#0f4c81";
-
-                return (
-                  <div key={item.id} className="space-y-1.5">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-medium text-slate-900">
-                          {item.nama_komoditas}
-                        </span>
-                        <span className="text-slate-500 ml-1.5">
-                          {item.wilayah} · {item.zona_het}
-                        </span>
-                      </div>
-                      <div className="tabular-nums shrink-0">
-                        <span className="font-semibold text-slate-900">
-                          {formatRupiah(item.harga_pasar)}
-                        </span>
-                        <span className="text-slate-500 ml-1.5">
-                          (HET {formatRupiah(item.het_resmi)})
-                        </span>
-                        <span
-                          className={`ml-2 font-medium ${
-                            disp > 5 ? "text-red-700" : "text-slate-600"
-                          }`}
-                        >
-                          {disp > 0 ? `+${disp.toFixed(1)}%` : "Sesuai"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="relative h-2.5 bg-slate-100 rounded-sm overflow-visible">
-                      <div
-                        className="h-2.5 rounded-sm transition-[width] duration-300"
-                        style={{
-                          width: `${marketPct}%`,
-                          backgroundColor: barColor,
-                        }}
-                      />
-                      <span
-                        className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-slate-900"
-                        style={{ left: `${hetPct}%` }}
-                        title={`HET ${formatRupiah(item.het_resmi)}`}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </section>
-
-        <section className="lg:col-span-5 nc-card overflow-hidden">
-          <div className="nc-card-header px-5 py-3.5 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Ketahanan Stok Gudang
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Target aman penyangga minimal 14 hari konsumsi.
-              </p>
-            </div>
-            <Link
-              to="/gudang"
-              className="text-xs font-medium text-primary-700 hover:underline shrink-0"
-            >
-              Kelola
-            </Link>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {warehouseRows.length === 0 ? (
-              <div className="p-6 text-sm text-slate-500 text-center">
-                Belum ada data gudang di kawasan ini.
-              </div>
-            ) : (
-              warehouseRows.map((item) => {
-                const days = Number(item.ketahanan_hari ?? 0);
-                const endurancePct = Math.min(100, Math.round((days / 14) * 100));
-                const barClass =
-                  item.status_stok === "Kritis"
-                    ? "bg-red-600"
-                    : item.status_stok === "Waspada"
-                      ? "bg-amber-500"
-                      : "bg-[#0f4c81]";
-                return (
-                  <div key={item.id} className="px-5 py-3 space-y-1.5">
-                    <div className="flex justify-between items-baseline gap-2 text-xs">
-                      <span className="font-medium text-slate-900 truncate">
-                        {item.nama_komoditas}
-                      </span>
-                      <span
-                        className={`font-semibold tabular-nums shrink-0 ${
-                          item.status_stok === "Kritis"
-                            ? "text-red-700"
-                            : "text-slate-800"
-                        }`}
-                      >
-                        {days} hari
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-slate-500">
-                      <span className="truncate pr-2">
-                        {item.nama_gudang} · {item.provinsi}
-                      </span>
-                      <span className="tabular-nums shrink-0">
-                        {item.stok_ton}/{item.kapasitas_gudang_ton} ton
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-1.5 rounded-full transition-[width] duration-300 ${barClass}`}
-                        style={{ width: `${endurancePct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </section>
+        <div className="lg:col-span-5 space-y-5">
+          <StatusDonutCard
+            title="Komposisi Status Armada"
+            subtitle="Sebaran kondisi pelayaran kapal di kawasan terpilih."
+            totalLabel="kapal"
+            segments={fleetDonutSegments}
+          />
+          <StatusDonutCard
+            title="Ketahanan Stok Gudang"
+            subtitle="Klasifikasi gudang penyangga berdasarkan hari konsumsi."
+            totalLabel="gudang"
+            segments={stockDonutSegments}
+          />
+        </div>
       </div>
 
       {/* Operational Queues Row */}
@@ -455,7 +512,7 @@ export default function CommandCenterPage() {
             </h2>
             <Link
               to="/aduan"
-              className="text-xs font-medium text-primary-700 hover:underline"
+              className="text-xs font-medium text-[#0f4c81] hover:underline"
             >
               Lihat semua
             </Link>
@@ -500,7 +557,7 @@ export default function CommandCenterPage() {
                       <td className="px-4 py-2.5 text-slate-700 whitespace-nowrap">
                         {aduan.nama_komoditas}
                       </td>
-                      <td className="px-4 py-2.5 font-medium text-red-700 tabular-nums whitespace-nowrap">
+                      <td className="px-4 py-2.5 font-semibold text-red-700 tabular-nums whitespace-nowrap">
                         {formatRupiah(aduan.harga_dilaporkan)}
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap">
@@ -547,16 +604,14 @@ export default function CommandCenterPage() {
               overview.recent_ews_logs.map((log) => (
                 <div
                   key={log.id}
-                  className="px-5 py-3 flex items-start justify-between gap-3 text-xs"
+                  className="px-5 py-3.5 flex items-start justify-between gap-3 text-xs"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-semibold text-slate-900">
                         {log.tindakan}
                       </span>
-                      <span className="text-slate-500">
-                        · {log.wilayah}
-                      </span>
+                      <span className="text-slate-500">· {log.wilayah}</span>
                       {Number(log.kuota_rekomendasi_ton) > 0 && (
                         <span className="text-slate-700 font-medium tabular-nums">
                           ({log.kuota_rekomendasi_ton} ton)
