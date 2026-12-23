@@ -4,15 +4,9 @@ import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import {
   ArrowLeftIcon,
-  CheckCircleIcon,
-  EditIcon,
   ExternalLinkIcon,
-  FileTextIcon,
-  ShieldAlertIcon,
-  TrashIcon,
 } from "../components/Icons";
 import {
-  aduanStatusBadge,
   formatDate,
   formatRupiah,
   isImageFile,
@@ -143,11 +137,7 @@ export default function AduanDetailPage() {
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 tabular-nums shadow-2xs">
             {aduan.kode_tiket}
           </span>
-          <span
-            className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border ${aduanStatusBadge(
-              aduan.status_verifikasi,
-            )}`}
-          >
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <span
               className={`w-1.5 h-1.5 rounded-full ${statusDotColor(
                 aduan.status_verifikasi,
@@ -165,28 +155,22 @@ export default function AduanDetailPage() {
       )}
 
       {error && (
-        <div className="p-3 flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
-          <ShieldAlertIcon className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+        <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md">
+          {error}
         </div>
       )}
 
       <div className="grid lg:grid-cols-12 gap-5 items-start">
         <article className="lg:col-span-7 nc-card overflow-hidden">
-          <header className="nc-card-header px-5 py-4 flex items-start gap-3">
-            <span className="w-9 h-9 rounded-lg bg-white border border-slate-200 text-primary-700 inline-flex items-center justify-center shrink-0">
-              <FileTextIcon className="w-4.5 h-4.5" />
-            </span>
-            <div>
-              <h1 className="text-base font-semibold text-slate-900">
-                {aduan.nama_komoditas} - {aduan.lokasi_pasar}
-              </h1>
-              <p className="text-xs text-slate-500 mt-1">
-                Pelapor: {aduan.nama_pelapor} · {aduan.wilayah}
-                {aduan.provinsi ? `, ${aduan.provinsi}` : ""} ({aduan.kawasan}) ·{" "}
-                {formatDate(aduan.created_at, "long")}
-              </p>
-            </div>
+          <header className="nc-card-header px-5 py-4">
+            <h1 className="text-base font-semibold text-slate-900">
+              {aduan.nama_komoditas} - {aduan.lokasi_pasar}
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Pelapor: {aduan.nama_pelapor} · {aduan.wilayah}
+              {aduan.provinsi ? `, ${aduan.provinsi}` : ""} ({aduan.kawasan}) ·{" "}
+              {formatDate(aduan.created_at, "long")}
+            </p>
           </header>
 
           <div className="p-5 space-y-5">
@@ -266,7 +250,6 @@ export default function AduanDetailPage() {
             {canManageDisperindag && (
               <div className="pt-4 border-t border-slate-200 flex flex-wrap gap-2">
                 <Link to={`/aduan/${aduan.id}/edit`} className="nc-btn-subtle">
-                  <EditIcon className="w-3.5 h-3.5" />
                   Edit data / ganti foto
                 </Link>
                 <button
@@ -275,7 +258,6 @@ export default function AduanDetailPage() {
                   disabled={deleting}
                   className="nc-btn-danger-subtle"
                 >
-                  <TrashIcon className="w-3.5 h-3.5" />
                   {deleting ? "Menghapus..." : "Hapus tiket"}
                 </button>
               </div>
@@ -284,10 +266,7 @@ export default function AduanDetailPage() {
         </article>
 
         <aside className="lg:col-span-5 nc-card overflow-hidden">
-          <div className="nc-card-header px-5 py-4 flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-emerald-600 inline-flex items-center justify-center shrink-0">
-              <CheckCircleIcon className="w-4 h-4" />
-            </span>
+          <div className="nc-card-header px-5 py-4">
             <h2 className="font-semibold text-sm text-slate-900">
               Keputusan Validasi
             </h2>

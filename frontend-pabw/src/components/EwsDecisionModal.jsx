@@ -2,7 +2,7 @@ import { useState } from "react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { KAWASAN_VALUES } from "../utils/indonesiaRegions";
-import { PrinterIcon, ShieldAlertIcon } from "./Icons";
+import { PrinterIcon } from "./Icons";
 
 const TODAY_TEXT = new Date().toLocaleDateString("id-ID", {
   day: "numeric",
@@ -91,25 +91,20 @@ export default function EwsDecisionModal({
     <div className="fixed inset-0 z-[1000] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto print-only-modal">
       <div className="w-full max-w-xl nc-card overflow-hidden print-sheet my-8">
         <div className="nc-card-header px-5 py-4 flex justify-between items-center no-print">
-          <div className="flex items-center gap-3">
-            <span className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-200/70 inline-flex items-center justify-center shrink-0">
-              <ShieldAlertIcon className="w-4 h-4" />
-            </span>
-            <div>
-              <h2 className="font-semibold text-base text-slate-900">
-                {previewMode
-                  ? "Berita Acara Keputusan Intervensi Pasar"
-                  : "Keputusan Peringatan Krisis (EWS)"}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Catat instruksi operasi pasar atau penundaan peringatan.
-              </p>
-            </div>
+          <div>
+            <h2 className="font-semibold text-base text-slate-900">
+              {previewMode
+                ? "Berita Acara Keputusan Intervensi Pasar"
+                : "Keputusan Peringatan Krisis (EWS)"}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Catat instruksi operasi pasar atau penundaan peringatan.
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-2 py-1 rounded-md text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 transition-colors cursor-pointer"
+            className="px-2 py-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
             aria-label="Tutup"
           >
             ✕

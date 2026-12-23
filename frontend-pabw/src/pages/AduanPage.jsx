@@ -2,31 +2,19 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import {
-  EditIcon,
-  ExternalLinkIcon,
-  GlobeIcon,
-  PlusIcon,
-  SearchIcon,
-  ShieldAlertIcon,
-  TrashIcon,
-} from "../components/Icons";
-import {
-  aduanStatusBadge,
-  formatRupiah,
-  getInitials,
-  statusDotColor,
-} from "../utils/format";
+import { PlusIcon, SearchIcon } from "../components/Icons";
+import { formatRupiah, statusDotColor } from "../utils/format";
 import {
   KAWASAN_OPTIONS,
   defaultKawasanFromUser,
 } from "../utils/indonesiaRegions";
 
-const STATUS_OPTIONS = [
-  "Menunggu Verifikasi",
-  "Terverifikasi",
-  "Ditindaklanjuti",
-  "Ditolak",
+const STATUS_TABS = [
+  { value: "", label: "Semua" },
+  { value: "Menunggu Verifikasi", label: "Menunggu" },
+  { value: "Terverifikasi", label: "Terverifikasi" },
+  { value: "Ditindaklanjuti", label: "Ditindaklanjuti" },
+  { value: "Ditolak", label: "Ditolak" },
 ];
 
 export default function AduanPage() {
@@ -48,7 +36,6 @@ export default function AduanPage() {
         const params = new URLSearchParams();
         if (search.trim()) params.set("search", search.trim());
         if (kawasan) params.set("kawasan", kawasan);
-        if (status) params.set("status", status);
         const query = params.toString() ? `?${params.toString()}` : "";
         const data = await apiRequest(`/aduan${query}`);
         if (!active) return;
@@ -67,7 +54,7 @@ export default function AduanPage() {
     return () => {
       active = false;
     };
-  }, [search, kawasan, status, reloadKey]);
+  }, [search, kawasan, reloadKey]);
 
   async function handleDelete(item) {
     const confirmed = window.confirm(
@@ -86,21 +73,23 @@ export default function AduanPage() {
     }
   }
 
-  const countMenunggu = aduans.filter(
-    (a) => a.status_verifikasi === "Menunggu Verifikasi",
-  ).length;
+  const visibleAduans = status
+    ? aduans.filter((a) => a.status_verifikasi === status)
+    : aduans;
+
+  function tabCount(value) {
+    if (!value) return aduans.length;
+    return aduans.filter((a) => a.status_verifikasi === value).length;
+  }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap justify-between items-end gap-3">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-primary-700">
-            Pengawasan Harga Pasar
-          </p>
-          <h1 className="text-xl font-semibold text-slate-900 mt-0.5 tracking-tight">
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
             Aduan Harga
           </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-slate-500 mt-0.5">
             Antrean verifikasi laporan harga dari aplikasi warga dan temuan lapangan.
           </p>
         </div>
@@ -110,166 +99,159 @@ export default function AduanPage() {
             Input temuan
           </Link>
         ) : (
-          <span className="text-xs text-slate-500 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">
-            Hanya baca · divalidasi oleh petugas Disperindag
+          <span className="text-xs text-slate-500">
+            Hanya baca · divalidasi petugas Disperindag
           </span>
         )}
       </div>
 
       {message && (
-        <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl">
+        <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md">
           {message}
         </div>
       )}
 
       {error && (
-        <div className="p-3 flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
-          <ShieldAlertIcon className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+        <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md">
+          {error}
         </div>
       )}
 
-      <div className="nc-toolbar p-3 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[230px]">
-          <SearchIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari kode tiket (#NC-0001), pelapor, pasar, atau provinsi..."
-            className="nc-input w-full pl-9 pr-3 py-2"
-          />
-        </div>
-        <div className="relative">
-          <GlobeIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <select
-            value={kawasan}
-            onChange={(e) => setKawasan(e.target.value)}
-            className="nc-select pl-9 pr-3 py-2"
-          >
-            {KAWASAN_OPTIONS.map((opt) => (
-              <option key={opt.value || "all"} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="nc-select px-3 py-2"
-        >
-          <option value="">Semua status</option>
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
-
-        <div className="hidden lg:flex items-center gap-1.5 pl-2 border-l border-slate-200 text-xs tabular-nums">
-          <span className="px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
-            {aduans.length} tiket
-          </span>
-          <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 font-medium">
-            {countMenunggu} menunggu
-          </span>
-        </div>
-      </div>
-
       <section className="nc-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#e5e9ef] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1">
+            {STATUS_TABS.map((tab) => {
+              const active = status === tab.value;
+              return (
+                <button
+                  key={tab.value || "all"}
+                  type="button"
+                  onClick={() => setStatus(tab.value)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}{" "}
+                  <span
+                    className={`ml-1 tabular-nums ${
+                      active ? "text-slate-300" : "text-slate-400"
+                    }`}
+                  >
+                    {tabCount(tab.value)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-64">
+              <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari #NC-0001, pelapor, pasar..."
+                className="nc-input w-full pl-8 pr-3 py-1.5 text-xs"
+              />
+            </div>
+            <select
+              value={kawasan}
+              onChange={(e) => setKawasan(e.target.value)}
+              className="nc-select px-2.5 py-1.5 text-xs"
+            >
+              {KAWASAN_OPTIONS.map((opt) => (
+                <option key={opt.value || "all"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <thead className="bg-slate-50/80 text-xs font-medium text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="px-4 py-3">Tiket</th>
-                <th className="px-4 py-3">Pasar &amp; pelapor</th>
-                <th className="px-4 py-3">Komoditas</th>
-                <th className="px-4 py-3">Harga vs HET</th>
-                <th className="px-4 py-3">Bukti</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th className="px-4 py-2.5">Tiket</th>
+                <th className="px-4 py-2.5">Pasar &amp; pelapor</th>
+                <th className="px-4 py-2.5">Komoditas</th>
+                <th className="px-4 py-2.5">Harga vs HET</th>
+                <th className="px-4 py-2.5">Bukti</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={7}
+                    className="px-4 py-10 text-center text-slate-500"
+                  >
                     Memuat data aduan...
                   </td>
                 </tr>
-              ) : aduans.length === 0 ? (
+              ) : visibleAduans.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={7}
+                    className="px-4 py-10 text-center text-slate-500"
+                  >
                     Tidak ada tiket aduan yang sesuai filter.
                   </td>
                 </tr>
               ) : (
-                aduans.map((row) => {
-                  const diff = Number(row.harga_dilaporkan) - Number(row.het_acuan);
+                visibleAduans.map((row) => {
+                  const diff =
+                    Number(row.harga_dilaporkan) - Number(row.het_acuan);
                   return (
                     <tr
                       key={row.id}
-                      className="hover:bg-slate-50/80 transition-colors"
+                      className="hover:bg-slate-50/70 transition-colors"
                     >
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className="inline-block px-2 py-0.5 rounded bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700 tabular-nums">
-                          {row.kode_tiket}
-                        </span>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs font-medium text-slate-600 tabular-nums">
+                        {row.kode_tiket}
                       </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-8 h-8 rounded-full bg-primary-50 border border-primary-200/70 text-primary-700 text-xs font-semibold inline-flex items-center justify-center shrink-0">
-                            {getInitials(row.nama_pelapor)}
-                          </span>
-                          <div>
-                            <div className="font-semibold text-slate-900">
-                              {row.lokasi_pasar}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {row.nama_pelapor} · {row.wilayah}
-                              {row.provinsi ? `, ${row.provinsi}` : ""} ({row.kawasan})
-                            </div>
-                          </div>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-900">
+                          {row.lokasi_pasar}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {row.nama_pelapor} · {row.wilayah}
+                          {row.provinsi ? `, ${row.provinsi}` : ""}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-slate-800">
+                      <td className="px-4 py-3 text-slate-800">
                         {row.nama_komoditas}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap tabular-nums">
-                        <div className="font-semibold text-red-700">
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                        <div className="font-medium text-red-700">
                           {formatRupiah(row.harga_dilaporkan)}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                          <span>HET {formatRupiah(row.het_acuan)}</span>
-                          {diff > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200/70 text-[11px] font-medium">
-                              +{formatRupiah(diff)}
-                            </span>
-                          )}
+                        <div className="text-xs text-slate-500">
+                          HET {formatRupiah(row.het_acuan)}
+                          {diff > 0 ? ` (+${formatRupiah(diff)})` : ""}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap text-xs">
                         {row.foto_url ? (
                           <a
                             href={row.foto_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="nc-btn-subtle"
+                            className="font-medium text-primary-700 hover:underline"
                           >
-                            <ExternalLinkIcon className="w-3 h-3" />
                             Lihat
                           </a>
                         ) : (
-                          <span className="text-xs text-slate-400">-</span>
+                          <span className="text-slate-400">-</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border ${aduanStatusBadge(
-                            row.status_verifikasi,
-                          )}`}
-                        >
+                      <td className="px-4 py-3 whitespace-nowrap text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-slate-700">
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${statusDotColor(
                               row.status_verifikasi,
@@ -278,12 +260,12 @@ export default function AduanPage() {
                           {row.status_verifikasi}
                         </span>
                         {row.verifier && (
-                          <div className="text-[11px] text-slate-500 mt-1">
+                          <div className="text-[11px] text-slate-400 mt-0.5">
                             {row.verifier.name}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <Link
                             to={`/aduan/${row.id}`}
@@ -297,7 +279,6 @@ export default function AduanPage() {
                                 to={`/aduan/${row.id}/edit`}
                                 className="nc-btn-subtle"
                               >
-                                <EditIcon className="w-3 h-3" />
                                 Edit
                               </Link>
                               <button
@@ -305,7 +286,6 @@ export default function AduanPage() {
                                 onClick={() => handleDelete(row)}
                                 className="nc-btn-danger-subtle"
                               >
-                                <TrashIcon className="w-3 h-3" />
                                 Hapus
                               </button>
                             </>

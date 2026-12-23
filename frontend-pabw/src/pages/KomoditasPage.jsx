@@ -2,28 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import {
-  EditIcon,
-  FileTextIcon,
-  GlobeIcon,
-  PlusIcon,
-  SearchIcon,
-  ShieldAlertIcon,
-  TagIcon,
-  TrashIcon,
-} from "../components/Icons";
-import {
-  formatDate,
-  formatRupiah,
-  statusDotColor,
-  stokStatusBadge,
-} from "../utils/format";
+import { PlusIcon, SearchIcon } from "../components/Icons";
+import { formatDate, formatRupiah, statusDotColor } from "../utils/format";
 import {
   KAWASAN_OPTIONS,
   KAWASAN_VALUES,
   ZONA_HET_OPTIONS,
   defaultKawasanFromUser,
-  zonaBadgeStyle,
 } from "../utils/indonesiaRegions";
 
 const EMPTY_BERITA = {
@@ -68,7 +53,9 @@ export default function KomoditasPage() {
         if (zonaHet) params.set("zona_het", zonaHet);
         if (status) params.set("status", status);
         const query = params.toString() ? `?${params.toString()}` : "";
-        const beritaQuery = kawasan ? `?kawasan=${encodeURIComponent(kawasan)}` : "";
+        const beritaQuery = kawasan
+          ? `?kawasan=${encodeURIComponent(kawasan)}`
+          : "";
         const [komRes, berRes] = await Promise.all([
           apiRequest(`/komoditas${query}`),
           apiRequest(`/berita${beritaQuery}`),
@@ -149,22 +136,22 @@ export default function KomoditasPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap justify-between items-end gap-3">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-primary-700">
-            Regulasi HET Bapanas &amp; Publikasi
-          </p>
-          <h1 className="text-xl font-semibold text-slate-900 mt-0.5 tracking-tight">
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
             Komoditas &amp; Berita
           </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-slate-500 mt-0.5">
             Daftar acuan HET Bapanas dan berita hasil tindak lanjut pengawasan pasar.
           </p>
         </div>
         <div>
           {canManageDisperindag ? (
             activeTab === "komoditas" ? (
-              <Link to="/komoditas/new" className="nc-btn-primary px-3.5 py-2 text-sm">
+              <Link
+                to="/komoditas/new"
+                className="nc-btn-primary px-3.5 py-2 text-sm"
+              >
                 <PlusIcon className="w-4 h-4" />
                 Tambah komoditas
               </Link>
@@ -179,90 +166,85 @@ export default function KomoditasPage() {
               </button>
             )
           ) : (
-            <span className="text-xs text-slate-500 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">
-              Hanya baca · dikelola oleh petugas Disperindag
+            <span className="text-xs text-slate-500">
+              Hanya baca · dikelola petugas Disperindag
             </span>
           )}
         </div>
       </div>
 
-      <div className="inline-flex bg-slate-200/75 p-1 rounded-xl border border-slate-200 text-xs">
+      {/* Clean Underline Tabs */}
+      <div className="border-b border-[#dfe4ea] flex gap-6 text-sm">
         <button
           type="button"
           onClick={() => setActiveTab("komoditas")}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+          className={`pb-2.5 border-b-2 font-medium transition-colors cursor-pointer ${
             activeTab === "komoditas"
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
+              ? "border-[#0f4c81] text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          <TagIcon className="w-3.5 h-3.5" />
-          Komoditas &amp; HET
-          <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums text-[11px]">
+          Komoditas &amp; HET{" "}
+          <span className="ml-1 text-xs text-slate-400 tabular-nums">
             {items.length}
           </span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("berita")}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+          className={`pb-2.5 border-b-2 font-medium transition-colors cursor-pointer ${
             activeTab === "berita"
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
+              ? "border-[#0f4c81] text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          <FileTextIcon className="w-3.5 h-3.5" />
-          Berita Tindak Lanjut
-          <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums text-[11px]">
+          Berita Tindak Lanjut{" "}
+          <span className="ml-1 text-xs text-slate-400 tabular-nums">
             {beritas.length}
           </span>
         </button>
       </div>
 
       {message && (
-        <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl">
+        <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md">
           {message}
         </div>
       )}
 
       {error && (
-        <div className="p-3 flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
-          <ShieldAlertIcon className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+        <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md">
+          {error}
         </div>
       )}
 
       {activeTab === "komoditas" ? (
-        <>
-          <div className="nc-toolbar p-3 flex flex-wrap items-center gap-3">
+        <section className="nc-card overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e9ef] flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[220px]">
-              <SearchIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari komoditas, provinsi, wilayah, atau nomor SK..."
-                className="nc-input w-full pl-9 pr-3 py-2"
+                className="nc-input w-full pl-8 pr-3 py-1.5 text-xs"
               />
             </div>
-            <div className="relative">
-              <GlobeIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
-                value={kawasan}
-                onChange={(e) => setKawasan(e.target.value)}
-                className="nc-select pl-9 pr-3 py-2"
-              >
-                {KAWASAN_OPTIONS.map((opt) => (
-                  <option key={opt.value || "all"} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={kawasan}
+              onChange={(e) => setKawasan(e.target.value)}
+              className="nc-select px-2.5 py-1.5 text-xs"
+            >
+              {KAWASAN_OPTIONS.map((opt) => (
+                <option key={opt.value || "all"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
             <select
               value={zonaHet}
               onChange={(e) => setZonaHet(e.target.value)}
-              className="nc-select px-3 py-2"
+              className="nc-select px-2.5 py-1.5 text-xs"
             >
               <option value="">Semua zona HET</option>
               {ZONA_HET_OPTIONS.map((z) => (
@@ -274,7 +256,7 @@ export default function KomoditasPage() {
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              className="nc-select px-3 py-2"
+              className="nc-select px-2.5 py-1.5 text-xs"
             >
               <option value="">Semua status</option>
               <option value="Aman">Aman</option>
@@ -283,143 +265,128 @@ export default function KomoditasPage() {
             </select>
           </div>
 
-          <section className="nc-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50/80 text-xs font-medium text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-2.5">Komoditas</th>
+                  <th className="px-4 py-2.5">Dasar SK</th>
+                  <th className="px-4 py-2.5">HET resmi</th>
+                  <th className="px-4 py-2.5">Harga pasar</th>
+                  <th className="px-4 py-2.5">Selisih</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  {canManageDisperindag && (
+                    <th className="px-4 py-2.5 text-right">Aksi</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
                   <tr>
-                    <th className="px-4 py-3">Komoditas</th>
-                    <th className="px-4 py-3">Dasar SK</th>
-                    <th className="px-4 py-3">HET resmi</th>
-                    <th className="px-4 py-3">Harga pasar</th>
-                    <th className="px-4 py-3">Selisih</th>
-                    <th className="px-4 py-3">Status</th>
-                    {canManageDisperindag && (
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    )}
+                    <td
+                      colSpan={canManageDisperindag ? 7 : 6}
+                      className="px-4 py-10 text-center text-slate-500"
+                    >
+                      Memuat data komoditas...
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading ? (
-                    <tr>
-                      <td
-                        colSpan={canManageDisperindag ? 7 : 6}
-                        className="px-4 py-10 text-center text-slate-500"
-                      >
-                        Memuat data komoditas...
+                ) : items.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={canManageDisperindag ? 7 : 6}
+                      className="px-4 py-10 text-center text-slate-500"
+                    >
+                      Belum ada data komoditas.
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="hover:bg-slate-50/70 transition-colors"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium text-slate-900">
+                            {item.nama_komoditas}
+                          </span>
+                          <span className="text-xs text-slate-500">
+                            /{item.satuan}
+                          </span>
+                          <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            {item.zona_het}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {item.wilayah} · {item.provinsi} · {item.nama_gudang}
+                        </div>
                       </td>
-                    </tr>
-                  ) : items.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canManageDisperindag ? 7 : 6}
-                        className="px-4 py-10 text-center text-slate-500"
-                      >
-                        Belum ada data komoditas.
+                      <td className="px-4 py-3 text-xs text-slate-600 max-w-[220px]">
+                        {item.nomor_sk_bapanas}
                       </td>
-                    </tr>
-                  ) : (
-                    items.map((item) => (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-slate-50/80 transition-colors"
+                      <td className="px-4 py-3 tabular-nums whitespace-nowrap text-slate-700">
+                        {formatRupiah(item.het_resmi)}
+                      </td>
+                      <td
+                        className={`px-4 py-3 font-medium tabular-nums whitespace-nowrap ${
+                          item.selisih_het > 0
+                            ? "text-red-700"
+                            : "text-slate-900"
+                        }`}
                       >
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-start gap-2.5">
-                            <span className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-200/70 inline-flex items-center justify-center shrink-0 mt-0.5">
-                              <TagIcon className="w-4 h-4" />
-                            </span>
-                            <div>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-semibold text-slate-900">
-                                  {item.nama_komoditas}
-                                </span>
-                                <span className="text-xs text-slate-500">
-                                  /{item.satuan}
-                                </span>
-                                <span
-                                  className={`text-[11px] font-medium px-1.5 py-0.5 rounded border ${zonaBadgeStyle(
-                                    item.zona_het,
-                                  )}`}
-                                >
-                                  {item.zona_het}
-                                </span>
-                              </div>
-                              <div className="text-xs text-slate-500 mt-0.5">
-                                {item.wilayah} · {item.provinsi} · {item.nama_gudang}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-slate-600 max-w-[220px]">
-                          {item.nomor_sk_bapanas}
-                        </td>
-                        <td className="px-4 py-3.5 tabular-nums whitespace-nowrap font-medium text-slate-700">
-                          {formatRupiah(item.het_resmi)}
-                        </td>
-                        <td
-                          className={`px-4 py-3.5 font-semibold tabular-nums whitespace-nowrap ${
-                            item.selisih_het > 0
-                              ? "text-red-700"
-                              : "text-emerald-700"
+                        {formatRupiah(item.harga_pasar)}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums whitespace-nowrap text-xs">
+                        {item.selisih_het > 0 ? (
+                          <span className="font-medium text-red-700">
+                            +{item.persen_disparitas}%
+                          </span>
+                        ) : (
+                          <span className="text-slate-600">Sesuai HET</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs">
+                        <span
+                          className={`inline-flex items-center gap-1.5 tabular-nums ${
+                            item.status_stok === "Kritis"
+                              ? "text-red-700 font-medium"
+                              : "text-slate-700"
                           }`}
                         >
-                          {formatRupiah(item.harga_pasar)}
-                        </td>
-                        <td className="px-4 py-3.5 tabular-nums whitespace-nowrap text-xs">
-                          {item.selisih_het > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200/80 font-semibold">
-                              +{item.persen_disparitas}%
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-medium">
-                              Sesuai HET
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border tabular-nums ${stokStatusBadge(
+                            className={`w-1.5 h-1.5 rounded-full ${statusDotColor(
                               item.status_stok,
                             )}`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${statusDotColor(
-                                item.status_stok,
-                              )}`}
-                            />
-                            {item.status_stok} ({item.ketahanan_hari} hr)
-                          </span>
+                          />
+                          {item.status_stok} ({item.ketahanan_hari} hr)
+                        </span>
+                      </td>
+                      {canManageDisperindag && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Link
+                              to={`/komoditas/${item.id}/edit`}
+                              className="nc-btn-subtle"
+                            >
+                              Edit
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteKomoditas(item)}
+                              className="nc-btn-danger-subtle"
+                            >
+                              Hapus
+                            </button>
+                          </div>
                         </td>
-                        {canManageDisperindag && (
-                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <Link
-                                to={`/komoditas/${item.id}/edit`}
-                                className="nc-btn-subtle"
-                              >
-                                <EditIcon className="w-3 h-3" />
-                                Edit
-                              </Link>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteKomoditas(item)}
-                                className="nc-btn-danger-subtle"
-                              >
-                                <TrashIcon className="w-3 h-3" />
-                                Hapus
-                              </button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       ) : (
         <div className="space-y-4">
           {showBeritaForm && canManageDisperindag && (
@@ -558,7 +525,10 @@ export default function KomoditasPage() {
                     rows={3}
                     value={beritaForm.isi_lengkap}
                     onChange={(e) =>
-                      setBeritaForm((c) => ({ ...c, isi_lengkap: e.target.value }))
+                      setBeritaForm((c) => ({
+                        ...c,
+                        isi_lengkap: e.target.value,
+                      }))
                     }
                     className="nc-input w-full px-3 py-2"
                     required
@@ -586,16 +556,18 @@ export default function KomoditasPage() {
               beritas.map((b) => (
                 <article
                   key={b.id}
-                  className="p-5 hover:bg-slate-50/70 transition-colors space-y-2"
+                  className="p-5 hover:bg-slate-50/70 transition-colors space-y-1.5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-2 text-slate-500">
-                      <span className="font-semibold px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-200/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-slate-700">
                         {b.kategori}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                      <span>·</span>
+                      <span>
                         {b.kawasan} · {b.wilayah}
                       </span>
+                      <span>·</span>
                       <span>{formatDate(b.tanggal_terbit)}</span>
                     </div>
                     {canManageDisperindag && (
@@ -604,7 +576,6 @@ export default function KomoditasPage() {
                         onClick={() => handleDeleteBerita(b)}
                         className="nc-btn-danger-subtle"
                       >
-                        <TrashIcon className="w-3 h-3" />
                         Hapus
                       </button>
                     )}
@@ -616,16 +587,17 @@ export default function KomoditasPage() {
                     {b.ringkasan}
                   </p>
                   {b.dampak_sebelum && b.dampak_sesudah && (
-                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs tabular-nums">
-                      <span className="text-red-700 font-semibold">
+                    <div className="text-xs text-slate-600 tabular-nums pt-0.5">
+                      <span className="text-red-700 font-medium">
                         {b.dampak_sebelum}
-                      </span>
-                      <span className="text-slate-400">&rarr;</span>
-                      <span className="text-emerald-700 font-semibold">
+                      </span>{" "}
+                      &rarr;{" "}
+                      <span className="text-emerald-700 font-medium">
                         {b.dampak_sesudah}
                       </span>
-                      <span className="text-slate-300">|</span>
-                      <span className="text-slate-500">Sumber: {b.sumber}</span>
+                      <span className="ml-3 text-slate-400">
+                        Sumber: {b.sumber}
+                      </span>
                     </div>
                   )}
                 </article>

@@ -2,20 +2,15 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import {
-  EditIcon,
-  GlobeIcon,
-  PlusIcon,
-  SearchIcon,
-  ShieldAlertIcon,
-  TrashIcon,
-} from "../components/Icons";
-import {
-  getInitials,
-  roleBadgeStyle,
-  roleLabel,
-  statusDotColor,
-} from "../utils/format";
+import { PlusIcon, SearchIcon } from "../components/Icons";
+import { getInitials, roleLabel, statusDotColor } from "../utils/format";
+
+const ROLE_TABS = [
+  { value: "", label: "Semua" },
+  { value: "admin", label: "Admin" },
+  { value: "logistik", label: "Logistik" },
+  { value: "disperindag", label: "Disperindag" },
+];
 
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
@@ -34,7 +29,6 @@ export default function UsersPage() {
       try {
         const params = new URLSearchParams();
         if (search.trim()) params.set("search", search.trim());
-        if (role) params.set("role", role);
         const query = params.toString() ? `?${params.toString()}` : "";
         const data = await apiRequest(`/users${query}`);
         if (!active) return;
@@ -53,7 +47,7 @@ export default function UsersPage() {
     return () => {
       active = false;
     };
-  }, [search, role, reloadKey]);
+  }, [search, reloadKey]);
 
   async function handleToggleActive(target) {
     setError("");
@@ -91,19 +85,21 @@ export default function UsersPage() {
     }
   }
 
-  const countAktif = users.filter((u) => u.is_active).length;
+  const visibleUsers = role ? users.filter((u) => u.role === role) : users;
+
+  function tabCount(value) {
+    if (!value) return users.length;
+    return users.filter((u) => u.role === value).length;
+  }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap justify-between items-end gap-3">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-primary-700">
-            Administrasi Sistem &amp; RBAC
-          </p>
-          <h1 className="text-xl font-semibold text-slate-900 mt-0.5 tracking-tight">
-            Petugas
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Akun Petugas
           </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-slate-500 mt-0.5">
             Pengelolaan akun, NIP, instansi, wilayah kerja, dan peran petugas.
           </p>
         </div>
@@ -114,104 +110,109 @@ export default function UsersPage() {
       </div>
 
       {message && (
-        <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl">
+        <div className="p-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md">
           {message}
         </div>
       )}
 
       {error && (
-        <div className="p-3 flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
-          <ShieldAlertIcon className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+        <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md">
+          {error}
         </div>
       )}
 
-      <div className="nc-toolbar p-3 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[230px]">
-          <SearchIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari NIP, nama, email, instansi, atau wilayah..."
-            className="nc-input w-full pl-9 pr-3 py-2"
-          />
-        </div>
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value)}
-          className="nc-select px-3 py-2"
-        >
-          <option value="">Semua peran</option>
-          <option value="admin">Admin</option>
-          <option value="logistik">Logistik</option>
-          <option value="disperindag">Disperindag</option>
-        </select>
-
-        <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-slate-200 text-xs tabular-nums">
-          <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-medium">
-            {countAktif} aktif
-          </span>
-          <span className="px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
-            {users.length - countAktif} nonaktif
-          </span>
-        </div>
-      </div>
-
       <section className="nc-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#e5e9ef] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1">
+            {ROLE_TABS.map((tab) => {
+              const active = role === tab.value;
+              return (
+                <button
+                  key={tab.value || "all"}
+                  type="button"
+                  onClick={() => setRole(tab.value)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}{" "}
+                  <span
+                    className={`ml-1 tabular-nums ${
+                      active ? "text-slate-300" : "text-slate-400"
+                    }`}
+                  >
+                    {tabCount(tab.value)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari NIP, nama, email, instansi..."
+              className="nc-input w-full pl-8 pr-3 py-1.5 text-xs"
+            />
+          </div>
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <thead className="bg-slate-50/80 text-xs font-medium text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="px-4 py-3">Nama &amp; NIP</th>
-                <th className="px-4 py-3">Email &amp; instansi</th>
-                <th className="px-4 py-3">Wilayah kerja</th>
-                <th className="px-4 py-3">Peran</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th className="px-4 py-2.5">Nama &amp; NIP</th>
+                <th className="px-4 py-2.5">Email &amp; instansi</th>
+                <th className="px-4 py-2.5">Wilayah kerja</th>
+                <th className="px-4 py-2.5">Peran</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={6}
+                    className="px-4 py-10 text-center text-slate-500"
+                  >
                     Memuat daftar petugas...
                   </td>
                 </tr>
-              ) : users.length === 0 ? (
+              ) : visibleUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={6}
+                    className="px-4 py-10 text-center text-slate-500"
+                  >
                     Tidak ada akun petugas yang cocok.
                   </td>
                 </tr>
               ) : (
-                users.map((u) => {
+                visibleUsers.map((u) => {
                   const isSelf = Number(u.id) === Number(currentUser?.id);
                   const statusText = u.is_active ? "Aktif" : "Nonaktif";
                   return (
                     <tr
                       key={u.id}
-                      className="hover:bg-slate-50/80 transition-colors"
+                      className="hover:bg-slate-50/70 transition-colors"
                     >
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          <span
-                            className={`w-9 h-9 rounded-full border text-xs font-semibold inline-flex items-center justify-center shrink-0 ${
-                              u.role === "admin"
-                                ? "bg-slate-100 border-slate-300 text-slate-800"
-                                : u.role === "disperindag"
-                                  ? "bg-sky-50 border-sky-200 text-sky-700"
-                                  : "bg-emerald-50 border-emerald-200 text-emerald-700"
-                            }`}
-                          >
+                          <span className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center justify-center shrink-0">
                             {getInitials(u.name)}
                           </span>
                           <div>
-                            <div className="font-semibold text-slate-900">
+                            <div className="font-medium text-slate-900">
                               {u.name}
                               {isSelf && (
-                                <span className="ml-2 text-[11px] px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 border border-primary-200/70 font-medium">
-                                  Anda
+                                <span className="ml-1.5 text-xs text-slate-500 font-normal">
+                                  (Anda)
                                 </span>
                               )}
                             </div>
@@ -221,35 +222,22 @@ export default function UsersPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5">
-                        <div className="text-slate-800 font-medium">{u.email}</div>
+                      <td className="px-4 py-3">
+                        <div className="text-slate-800">{u.email}</div>
                         <div className="text-xs text-slate-500">
                           {u.instansi || "-"}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
-                          <GlobeIcon className="w-3 h-3 text-slate-400" />
-                          {u.wilayah_kerja || "Nasional (Pusat)"}
-                        </span>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-700">
+                        {u.wilayah_kerja || "Nasional (Pusat)"}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span
-                          className={`text-xs font-medium px-2.5 py-0.5 rounded-full border ${roleBadgeStyle(
-                            u.role,
-                          )}`}
-                        >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                           {roleLabel(u.role)}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full border ${
-                            u.is_active
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-red-50 text-red-700 border-red-200"
-                          }`}
-                        >
+                      <td className="px-4 py-3 whitespace-nowrap text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-slate-700">
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${statusDotColor(
                               statusText,
@@ -258,13 +246,12 @@ export default function UsersPage() {
                           {statusText}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <Link
                             to={`/petugas/${u.id}/edit`}
                             className="nc-btn-subtle"
                           >
-                            <EditIcon className="w-3 h-3" />
                             Edit
                           </Link>
                           {!isSelf && (
@@ -272,7 +259,7 @@ export default function UsersPage() {
                               <button
                                 type="button"
                                 onClick={() => handleToggleActive(u)}
-                                className="nc-btn-subtle text-amber-700 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-800"
+                                className="nc-btn-subtle"
                               >
                                 {u.is_active ? "Nonaktifkan" : "Aktifkan"}
                               </button>
@@ -281,7 +268,6 @@ export default function UsersPage() {
                                 onClick={() => handleDelete(u)}
                                 className="nc-btn-danger-subtle"
                               >
-                                <TrashIcon className="w-3 h-3" />
                                 Hapus
                               </button>
                             </>

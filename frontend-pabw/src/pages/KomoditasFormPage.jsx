@@ -6,7 +6,7 @@ import {
   KAWASAN_VALUES,
   ZONA_HET_OPTIONS,
 } from "../utils/indonesiaRegions";
-import { ArrowLeftIcon, TagIcon } from "../components/Icons";
+import { ArrowLeftIcon } from "../components/Icons";
 
 const INITIAL_FORM = {
   nama_komoditas: "",
@@ -129,18 +129,13 @@ export default function KomoditasFormPage() {
           <ArrowLeftIcon className="w-3.5 h-3.5" />
           Kembali ke Komoditas &amp; Berita
         </Link>
-        <div className="mt-2.5 flex items-center gap-3">
-          <span className="w-9 h-9 rounded-lg bg-primary-50 text-primary-700 border border-primary-200/70 inline-flex items-center justify-center shrink-0">
-            <TagIcon className="w-4.5 h-4.5" />
-          </span>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">
-              {isEdit ? "Edit Komoditas & HET" : "Tambah Komoditas & HET"}
-            </h1>
-            <p className="text-xs text-slate-500">
-              Tetapkan acuan HET Bapanas sesuai zona provinsi dan kapasitas gudang penyangga.
-            </p>
-          </div>
+        <div className="mt-2">
+          <h1 className="text-lg font-semibold text-slate-900">
+            {isEdit ? "Edit Komoditas & HET" : "Tambah Komoditas & HET"}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Tetapkan acuan HET Bapanas sesuai zona provinsi dan kapasitas gudang penyangga.
+          </p>
         </div>
       </div>
 

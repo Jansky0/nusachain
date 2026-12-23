@@ -7,7 +7,7 @@ import {
   KAWASAN_VALUES,
   PORT_NAMES,
 } from "../utils/indonesiaRegions";
-import { ArrowLeftIcon, ShipIcon } from "../components/Icons";
+import { ArrowLeftIcon } from "../components/Icons";
 
 const INITIAL_FORM = {
   kode_kapal: "",
@@ -153,18 +153,13 @@ export default function LogistikFormPage() {
           <ArrowLeftIcon className="w-3.5 h-3.5" />
           Kembali ke Armada
         </Link>
-        <div className="mt-2.5 flex items-center gap-3">
-          <span className="w-9 h-9 rounded-lg bg-sky-50 text-sky-700 border border-sky-200/70 inline-flex items-center justify-center shrink-0">
-            <ShipIcon className="w-4.5 h-4.5" />
-          </span>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">
-              {isEdit ? "Edit Jadwal & Posisi Kapal" : "Tambah Jadwal Kapal"}
-            </h1>
-            <p className="text-xs text-slate-500">
-              Perbarui rute pelabuhan, koordinat AIS, kecepatan, dan tinggi gelombang.
-            </p>
-          </div>
+        <div className="mt-2">
+          <h1 className="text-lg font-semibold text-slate-900">
+            {isEdit ? "Edit Jadwal & Posisi Kapal" : "Tambah Jadwal Kapal"}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Perbarui rute pelabuhan, koordinat AIS, kecepatan, dan tinggi gelombang.
+          </p>
         </div>
       </div>
 

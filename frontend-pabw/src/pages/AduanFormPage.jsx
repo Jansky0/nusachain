@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { KAWASAN_VALUES } from "../utils/indonesiaRegions";
-import { ArrowLeftIcon, InboxAlertIcon } from "../components/Icons";
+import { ArrowLeftIcon } from "../components/Icons";
 
 const ACCEPTED_FILES = ".jpg,.jpeg,.png,.webp,.pdf";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -198,18 +198,13 @@ export default function AduanFormPage() {
           <ArrowLeftIcon className="w-3.5 h-3.5" />
           Kembali
         </Link>
-        <div className="mt-2.5 flex items-center gap-3">
-          <span className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70 inline-flex items-center justify-center shrink-0">
-            <InboxAlertIcon className="w-4.5 h-4.5" />
-          </span>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">
-              {isEdit ? "Edit Aduan Harga" : "Input Temuan Harga"}
-            </h1>
-            <p className="text-xs text-slate-500">
-              Catat laporan harga pasar beserta bukti foto atau nota lapangan.
-            </p>
-          </div>
+        <div className="mt-2">
+          <h1 className="text-lg font-semibold text-slate-900">
+            {isEdit ? "Edit Aduan Harga" : "Input Temuan Harga"}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Catat laporan harga pasar beserta bukti foto atau nota lapangan.
+          </p>
         </div>
       </div>
 

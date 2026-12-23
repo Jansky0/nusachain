@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { WILAYAH_KERJA_OPTIONS } from "../utils/indonesiaRegions";
-import { ArrowLeftIcon, UsersIcon } from "../components/Icons";
+import { ArrowLeftIcon } from "../components/Icons";
 
 export default function UserFormPage() {
   const { id } = useParams();
@@ -111,18 +111,13 @@ export default function UserFormPage() {
           <ArrowLeftIcon className="w-3.5 h-3.5" />
           Kembali ke Petugas
         </Link>
-        <div className="mt-2.5 flex items-center gap-3">
-          <span className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center justify-center shrink-0">
-            <UsersIcon className="w-4.5 h-4.5" />
-          </span>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">
-              {isEdit ? "Edit Akun Petugas" : "Tambah Akun Petugas"}
-            </h1>
-            <p className="text-xs text-slate-500">
-              Atur identitas NIP, instansi, wilayah penugasan, dan hak akses peran.
-            </p>
-          </div>
+        <div className="mt-2">
+          <h1 className="text-lg font-semibold text-slate-900">
+            {isEdit ? "Edit Akun Petugas" : "Tambah Akun Petugas"}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Atur identitas NIP, instansi, wilayah penugasan, dan hak akses peran.
+          </p>
         </div>
       </div>
 

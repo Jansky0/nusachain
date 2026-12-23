@@ -1,5 +1,5 @@
-import { Route, Routes } from "react-router-dom";
-import Navbar from "./components/Navbar";
+import { Outlet, Route, Routes } from "react-router-dom";
+import AppShell from "./components/AppShell";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
 import CommandCenterPage from "./pages/CommandCenterPage";
@@ -14,35 +14,28 @@ import AduanFormPage from "./pages/AduanFormPage";
 import UsersPage from "./pages/UsersPage";
 import UserFormPage from "./pages/UserFormPage";
 import NotFoundPage from "./pages/NotFoundPage";
-import { useAuth } from "./auth/AuthContext";
-import { AnchorIcon } from "./components/Icons";
 
-const CURRENT_YEAR = new Date().getFullYear();
+function ShellLayout() {
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  );
+}
 
 export default function App() {
-  const { token } = useAuth();
-
   return (
-    <div className="min-h-screen flex flex-col bg-[#eef2f6] text-slate-900">
-      <Navbar />
-      <main
-        className={
-          token
-            ? "flex-1 w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-6"
-            : "flex-1 w-full"
-        }
-      >
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
 
-          <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<CommandCenterPage />} />
-            <Route path="/armada" element={<ArmadaPage />} />
-            <Route path="/gudang" element={<StokGudangPage />} />
-            <Route path="/aduan" element={<AduanPage />} />
-            <Route path="/aduan/:id" element={<AduanDetailPage />} />
-            <Route path="/komoditas" element={<KomoditasPage />} />
-          </Route>
+      <Route element={<ProtectedRoute />}>
+        <Route element={<ShellLayout />}>
+          <Route path="/" element={<CommandCenterPage />} />
+          <Route path="/armada" element={<ArmadaPage />} />
+          <Route path="/gudang" element={<StokGudangPage />} />
+          <Route path="/aduan" element={<AduanPage />} />
+          <Route path="/aduan/:id" element={<AduanDetailPage />} />
+          <Route path="/komoditas" element={<KomoditasPage />} />
 
           <Route
             element={<ProtectedRoute allowedRoles={["admin", "logistik"]} />}
@@ -65,22 +58,10 @@ export default function App() {
             <Route path="/petugas/new" element={<UserFormPage />} />
             <Route path="/petugas/:id/edit" element={<UserFormPage />} />
           </Route>
+        </Route>
+      </Route>
 
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </main>
-
-      {token && (
-        <footer className="border-t border-slate-200 bg-white py-3.5 px-4 sm:px-6 no-print">
-          <div className="max-w-screen-2xl mx-auto flex flex-wrap justify-between items-center gap-2 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
-              <AnchorIcon className="w-3.5 h-3.5 text-primary-700" />
-              &copy; {CURRENT_YEAR} NusaChain
-            </span>
-            <span>Sistem Pemantauan Logistik Maritim &amp; Harga Pangan 3T Indonesia</span>
-          </div>
-        </footer>
-      )}
-    </div>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   );
 }
