@@ -209,11 +209,27 @@ class CommandCenterApiController extends Controller
             'tanggal_terbit' => ['nullable', 'date'],
         ]);
 
+        if ($request->user()->isLogistik() && $validated['kategori'] !== 'Info Pelayaran') {
+            return response()->json([
+                'message' => 'Petugas Logistik hanya dapat menerbitkan berita kategori Info Pelayaran.',
+            ], 403);
+        }
+
+        $validated['dampak_sebelum'] = filled($validated['dampak_sebelum'] ?? null)
+            ? trim($validated['dampak_sebelum'])
+            : null;
+        $validated['dampak_sesudah'] = filled($validated['dampak_sesudah'] ?? null)
+            ? trim($validated['dampak_sesudah'])
+            : null;
         $validated['kawasan'] = $validated['kawasan']
             ?? KomoditasHarga::where('wilayah', $validated['wilayah'])->value('kawasan')
             ?? 'Kawasan Tengah';
         $validated['jumlah_aduan_terkait'] = $validated['jumlah_aduan_terkait'] ?? 0;
-        $validated['sumber'] = $validated['sumber'] ?: ($request->user()->instansi ?: 'Disperindag & Satgas Pangan');
+        $validated['sumber'] = filled($validated['sumber'] ?? null)
+            ? trim($validated['sumber'])
+            : ($request->user()->instansi ?: ($request->user()->isLogistik()
+                ? 'Syahbandar & Koordinator Tol Laut'
+                : 'Disperindag & Satgas Pangan'));
         $validated['tanggal_terbit'] = $validated['tanggal_terbit'] ?? now()->toDateString();
 
         $berita = BeritaLaporan::create($validated);
@@ -242,16 +258,43 @@ class CommandCenterApiController extends Controller
             'tanggal_terbit' => ['sometimes', 'date'],
         ]);
 
+        if (
+            $request->user()->isLogistik()
+            && ($berita->kategori !== 'Info Pelayaran'
+                || (isset($validated['kategori']) && $validated['kategori'] !== 'Info Pelayaran'))
+        ) {
+            return response()->json([
+                'message' => 'Petugas Logistik hanya dapat mengubah berita kategori Info Pelayaran.',
+            ], 403);
+        }
+
+        if (array_key_exists('dampak_sebelum', $validated)) {
+            $validated['dampak_sebelum'] = filled($validated['dampak_sebelum'])
+                ? trim($validated['dampak_sebelum'])
+                : null;
+        }
+        if (array_key_exists('dampak_sesudah', $validated)) {
+            $validated['dampak_sesudah'] = filled($validated['dampak_sesudah'])
+                ? trim($validated['dampak_sesudah'])
+                : null;
+        }
+
         $berita->update($validated);
 
         return response()->json($berita->fresh());
     }
 
-    public function beritaDestroy(int|string $id): JsonResponse
+    public function beritaDestroy(Request $request, int|string $id): JsonResponse
     {
         $berita = BeritaLaporan::find($id);
         if (! $berita) {
             abort(404, 'Berita tidak ditemukan.');
+        }
+
+        if ($request->user()->isLogistik() && $berita->kategori !== 'Info Pelayaran') {
+            return response()->json([
+                'message' => 'Petugas Logistik hanya dapat menghapus berita kategori Info Pelayaran.',
+            ], 403);
         }
 
         $berita->delete();

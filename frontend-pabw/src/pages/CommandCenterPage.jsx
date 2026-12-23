@@ -4,6 +4,7 @@ import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import MaritimeMap from "../components/MaritimeMap";
 import EwsDecisionModal from "../components/EwsDecisionModal";
+import ShippingNoticeModal from "../components/ShippingNoticeModal";
 import {
   PriceHetAxisChart,
   StatusDonutCard,
@@ -57,6 +58,8 @@ export default function CommandCenterPage() {
     return param ? Number(param) : null;
   });
   const [modalOpen, setModalOpen] = useState(false);
+  const [noticeVessel, setNoticeVessel] = useState(null);
+  const [noticeMessage, setNoticeMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -232,6 +235,18 @@ export default function CommandCenterPage() {
       {error && (
         <div className="p-3 text-sm text-red-700 rounded-md bg-red-50 border border-red-200">
           {error}
+        </div>
+      )}
+
+      {noticeMessage && (
+        <div className="p-3 text-sm text-emerald-800 rounded-md bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <span>{noticeMessage}</span>
+          <Link
+            to="/komoditas"
+            className="text-xs font-medium text-emerald-900 underline underline-offset-2"
+          >
+            Lihat di Berita &rarr;
+          </Link>
         </div>
       )}
 
@@ -478,6 +493,7 @@ export default function CommandCenterPage() {
         kawasan={kawasan}
         selectedVesselId={selectedVesselId}
         onSelectVessel={setSelectedVesselId}
+        onAnnounceVessel={setNoticeVessel}
         canEditLogistik={canManageLogistik}
       />
 
@@ -649,6 +665,17 @@ export default function CommandCenterPage() {
         overview={overview}
         kawasan={kawasan}
         onSuccess={() => setReloadKey((k) => k + 1)}
+      />
+
+      <ShippingNoticeModal
+        key={noticeVessel?.id || "closed"}
+        kapal={noticeVessel}
+        onClose={() => setNoticeVessel(null)}
+        onPublished={(created) =>
+          setNoticeMessage(
+            `Berita "${created.judul}" berhasil diterbitkan sebagai Info Pelayaran.`,
+          )
+        }
       />
     </div>
   );

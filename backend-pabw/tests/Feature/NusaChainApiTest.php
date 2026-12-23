@@ -112,6 +112,33 @@ class NusaChainApiTest extends TestCase
             ->assertJsonPath('ketahanan_hari', 20)
             ->assertJsonPath('status_stok', 'Aman');
 
+        // Logistik boleh menerbitkan berita Info Pelayaran tanpa dampak harga
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/berita', [
+                'judul' => 'Info Pelayaran: KM Uji AIS Tertunda Ombak',
+                'kategori' => 'Info Pelayaran',
+                'kawasan' => 'Kawasan Tengah',
+                'wilayah' => 'Tenau (Kupang) → Kalabahi (Alor)',
+                'ringkasan' => 'Pelayaran ditunda sementara menunggu gelombang mereda.',
+                'isi_lengkap' => 'KM Uji AIS menahan laju di perairan aman tanpa perubahan harga HET.',
+                'dampak_sebelum' => null,
+                'dampak_sesudah' => null,
+            ])->assertCreated()
+            ->assertJsonPath('kategori', 'Info Pelayaran')
+            ->assertJsonPath('dampak_sebelum', null)
+            ->assertJsonPath('dampak_sesudah', null);
+
+        // Logistik DITOLAK menerbitkan kategori berita harga/operasi pasar (403)
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/berita', [
+                'judul' => 'Operasi Pasar Ilegal',
+                'kategori' => 'Operasi Pasar',
+                'kawasan' => 'Kawasan Tengah',
+                'wilayah' => 'Kalabahi (Alor)',
+                'ringkasan' => 'Tes tolak',
+                'isi_lengkap' => 'Seharusnya ditolak 403.',
+            ])->assertStatus(403);
+
         // Logistik DITOLAK pada kewenangan Disperindag & Admin (403)
         $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/komoditas', ['nama_komoditas' => 'Tes'])

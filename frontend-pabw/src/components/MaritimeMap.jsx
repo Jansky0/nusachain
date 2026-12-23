@@ -80,6 +80,7 @@ export default function MaritimeMap({
   kawasan = "",
   selectedVesselId = null,
   onSelectVessel,
+  onAnnounceVessel,
   canEditLogistik = false,
 }) {
   const mapContainerRef = useRef(null);
@@ -548,13 +549,22 @@ export default function MaritimeMap({
                           Muatan ({Number(kapal.kapasitas_ton).toLocaleString("id-ID")} ton):{" "}
                           {kapal.muatan_utama}
                         </div>
-                        <div className="flex items-center gap-3 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-3 pt-0.5">
                           <Link
                             to="/armada"
                             className="font-medium text-primary-700 hover:underline"
                           >
                             Lihat daftar
                           </Link>
+                          {onAnnounceVessel && (
+                            <button
+                              type="button"
+                              onClick={() => onAnnounceVessel(kapal)}
+                              className="font-medium text-slate-800 hover:text-primary-700 hover:underline cursor-pointer"
+                            >
+                              Umumkan info
+                            </button>
+                          )}
                           {canEditLogistik && (
                             <Link
                               to={`/armada/${kapal.id}/edit`}

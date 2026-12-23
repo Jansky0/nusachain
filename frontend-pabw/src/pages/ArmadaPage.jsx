@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { PlusIcon, SearchIcon } from "../components/Icons";
+import ShippingNoticeModal from "../components/ShippingNoticeModal";
 import {
   formatCoord,
   formatDate,
@@ -28,6 +29,7 @@ export default function ArmadaPage() {
   const [status, setStatus] = useState("");
   const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
   const [loading, setLoading] = useState(true);
+  const [noticeVessel, setNoticeVessel] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -349,6 +351,14 @@ export default function ArmadaPage() {
                         >
                           Peta
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => setNoticeVessel(item)}
+                          title="Terbitkan berita Info Pelayaran tanpa ubah harga"
+                          className="nc-btn-subtle"
+                        >
+                          Info
+                        </button>
                         {canManageLogistik && (
                           <>
                             <Link
@@ -375,6 +385,17 @@ export default function ArmadaPage() {
           </table>
         </div>
       </section>
+
+      <ShippingNoticeModal
+        key={noticeVessel?.id || "closed"}
+        kapal={noticeVessel}
+        onClose={() => setNoticeVessel(null)}
+        onPublished={(created) =>
+          setMessage(
+            `Berita "${created.judul}" berhasil diterbitkan sebagai Info Pelayaran.`,
+          )
+        }
+      />
     </div>
   );
 }

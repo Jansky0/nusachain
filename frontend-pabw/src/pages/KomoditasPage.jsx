@@ -24,7 +24,9 @@ const EMPTY_BERITA = {
 };
 
 export default function KomoditasPage() {
-  const { user, canManageDisperindag } = useAuth();
+  const { user, canManageDisperindag, canManageLogistik } = useAuth();
+  const canPublishBerita = canManageDisperindag || canManageLogistik;
+  const isLogistikOnly = !canManageDisperindag && canManageLogistik;
   const [activeTab, setActiveTab] = useState("komoditas");
 
   const [items, setItems] = useState([]);
@@ -39,7 +41,14 @@ export default function KomoditasPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [showBeritaForm, setShowBeritaForm] = useState(false);
-  const [beritaForm, setBeritaForm] = useState(EMPTY_BERITA);
+  const [includeDampak, setIncludeDampak] = useState(false);
+  const [beritaForm, setBeritaForm] = useState(() => ({
+    ...EMPTY_BERITA,
+    kategori: isLogistikOnly ? "Info Pelayaran" : "Operasi Pasar",
+    sumber: isLogistikOnly
+      ? "Syahbandar & Koordinator Tol Laut"
+      : "Disperindag & Satgas Pangan",
+  }));
   const [savingBerita, setSavingBerita] = useState(false);
 
   useEffect(() => {
@@ -103,13 +112,32 @@ export default function KomoditasPage() {
     setError("");
     setMessage("");
     setSavingBerita(true);
+    const isShippingInfo = beritaForm.kategori === "Info Pelayaran";
+    const payload = {
+      ...beritaForm,
+      dampak_sebelum:
+        isShippingInfo && !includeDampak
+          ? null
+          : beritaForm.dampak_sebelum || null,
+      dampak_sesudah:
+        isShippingInfo && !includeDampak
+          ? null
+          : beritaForm.dampak_sesudah || null,
+    };
     try {
       await apiRequest("/berita", {
         method: "POST",
-        body: JSON.stringify(beritaForm),
+        body: JSON.stringify(payload),
       });
       setMessage("Berita berhasil diterbitkan.");
-      setBeritaForm(EMPTY_BERITA);
+      setBeritaForm({
+        ...EMPTY_BERITA,
+        kategori: isLogistikOnly ? "Info Pelayaran" : "Operasi Pasar",
+        sumber: isLogistikOnly
+          ? "Syahbandar & Koordinator Tol Laut"
+          : "Disperindag & Satgas Pangan",
+      });
+      setIncludeDampak(false);
       setShowBeritaForm(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
@@ -153,8 +181,8 @@ export default function KomoditasPage() {
           </p>
         </div>
         <div>
-          {canManageDisperindag ? (
-            activeTab === "komoditas" ? (
+          {activeTab === "komoditas" ? (
+            canManageDisperindag ? (
               <Link
                 to="/komoditas/new"
                 className="nc-btn-primary px-3.5 py-2 text-sm"
@@ -163,18 +191,22 @@ export default function KomoditasPage() {
                 Tambah komoditas
               </Link>
             ) : (
-              <button
-                type="button"
-                onClick={() => setShowBeritaForm((v) => !v)}
-                className="nc-btn-primary px-3.5 py-2 text-sm"
-              >
-                <PlusIcon className="w-4 h-4" />
-                {showBeritaForm ? "Tutup form" : "Tambah berita"}
-              </button>
+              <span className="text-xs text-slate-500">
+                Hanya baca · dikelola petugas Disperindag
+              </span>
             )
+          ) : canPublishBerita ? (
+            <button
+              type="button"
+              onClick={() => setShowBeritaForm((v) => !v)}
+              className="nc-btn-primary px-3.5 py-2 text-sm"
+            >
+              <PlusIcon className="w-4 h-4" />
+              {showBeritaForm ? "Tutup form" : "Tambah berita"}
+            </button>
           ) : (
             <span className="text-xs text-slate-500">
-              Hanya baca · dikelola petugas Disperindag
+              Hanya baca
             </span>
           )}
         </div>
@@ -427,11 +459,13 @@ export default function KomoditasPage() {
         </section>
       ) : (
         <div className="space-y-4">
-          {showBeritaForm && canManageDisperindag && (
+          {showBeritaForm && canPublishBerita && (
             <form onSubmit={handleSaveBerita} className="nc-card overflow-hidden">
               <div className="nc-card-header px-5 py-3.5">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Rilis Berita Tindak Lanjut Baru
+                  {isLogistikOnly
+                    ? "Rilis Info Pelayaran Baru"
+                    : "Rilis Berita Tindak Lanjut Baru"}
                 </h2>
               </div>
               <div className="p-5 grid sm:grid-cols-2 gap-4">
@@ -459,10 +493,16 @@ export default function KomoditasPage() {
                     }
                     className="nc-select w-full px-3 py-2"
                   >
-                    <option value="Operasi Pasar">Operasi Pasar</option>
-                    <option value="Tindak Lanjut">Tindak Lanjut</option>
+                    {!isLogistikOnly && (
+                      <>
+                        <option value="Operasi Pasar">Operasi Pasar</option>
+                        <option value="Tindak Lanjut">Tindak Lanjut</option>
+                        <option value="Stabilisasi Harga">
+                          Stabilisasi Harga
+                        </option>
+                      </>
+                    )}
                     <option value="Info Pelayaran">Info Pelayaran</option>
-                    <option value="Stabilisasi Harga">Stabilisasi Harga</option>
                   </select>
                 </div>
                 <div>
@@ -509,38 +549,69 @@ export default function KomoditasPage() {
                     className="nc-input w-full px-3 py-2"
                   />
                 </div>
-                <div>
-                  <label className="block mb-1 text-xs font-medium text-slate-700">
-                    Sebelum (opsional)
-                  </label>
-                  <input
-                    value={beritaForm.dampak_sebelum}
-                    onChange={(e) =>
-                      setBeritaForm((c) => ({
-                        ...c,
-                        dampak_sebelum: e.target.value,
-                      }))
-                    }
-                    placeholder="Rp 17.500/kg"
-                    className="nc-input w-full px-3 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1 text-xs font-medium text-slate-700">
-                    Sesudah (opsional)
-                  </label>
-                  <input
-                    value={beritaForm.dampak_sesudah}
-                    onChange={(e) =>
-                      setBeritaForm((c) => ({
-                        ...c,
-                        dampak_sesudah: e.target.value,
-                      }))
-                    }
-                    placeholder="Rp 13.000/kg"
-                    className="nc-input w-full px-3 py-2"
-                  />
-                </div>
+                {beritaForm.kategori === "Info Pelayaran" ? (
+                  <div className="sm:col-span-2 space-y-3">
+                    <div className="px-3 py-2 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                      Info Pelayaran tidak perlu mengubah harga pangan — kolom perbandingan kondisi bersifat opsional.
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeDampak}
+                        onChange={(e) => setIncludeDampak(e.target.checked)}
+                      />
+                      Sertakan ringkasan kondisi sebelum &amp; sesudah (opsional)
+                    </label>
+                  </div>
+                ) : null}
+                {(beritaForm.kategori !== "Info Pelayaran" || includeDampak) && (
+                  <>
+                    <div>
+                      <label className="block mb-1 text-xs font-medium text-slate-700">
+                        {beritaForm.kategori === "Info Pelayaran"
+                          ? "Kondisi saat ini (opsional)"
+                          : "Harga / kondisi sebelum (opsional)"}
+                      </label>
+                      <input
+                        value={beritaForm.dampak_sebelum}
+                        onChange={(e) =>
+                          setBeritaForm((c) => ({
+                            ...c,
+                            dampak_sebelum: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          beritaForm.kategori === "Info Pelayaran"
+                            ? "Tertunda gelombang 2,8 m"
+                            : "Rp 17.500/kg"
+                        }
+                        className="nc-input w-full px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block mb-1 text-xs font-medium text-slate-700">
+                        {beritaForm.kategori === "Info Pelayaran"
+                          ? "Estimasi / tindak lanjut (opsional)"
+                          : "Harga / kondisi sesudah (opsional)"}
+                      </label>
+                      <input
+                        value={beritaForm.dampak_sesudah}
+                        onChange={(e) =>
+                          setBeritaForm((c) => ({
+                            ...c,
+                            dampak_sesudah: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          beritaForm.kategori === "Info Pelayaran"
+                            ? "Estimasi tiba 25 Des"
+                            : "Rp 13.000/kg"
+                        }
+                        className="nc-input w-full px-3 py-2"
+                      />
+                    </div>
+                  </>
+                )}
                 <div className="sm:col-span-2">
                   <label className="block mb-1 text-xs font-medium text-slate-700">
                     Ringkasan
@@ -608,7 +679,9 @@ export default function KomoditasPage() {
                       <span>·</span>
                       <span>{formatDate(b.tanggal_terbit)}</span>
                     </div>
-                    {canManageDisperindag && (
+                    {(canManageDisperindag ||
+                      (canManageLogistik &&
+                        b.kategori === "Info Pelayaran")) && (
                       <button
                         type="button"
                         onClick={() => handleDeleteBerita(b)}

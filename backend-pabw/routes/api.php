@@ -27,6 +27,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Khusus Disperindag & Admin
     Route::middleware('role:admin,disperindag')->group(function () {
         Route::post('/ews', [CommandCenterApiController::class, 'ewsStore']);
+    });
+
+    // Rilis Berita: Admin & Disperindag (semua kategori); Logistik (khusus Info Pelayaran, dicek di controller)
+    Route::middleware('role:admin,disperindag,logistik')->group(function () {
         Route::post('/berita', [CommandCenterApiController::class, 'beritaStore']);
         Route::patch('/berita/{id}', [CommandCenterApiController::class, 'beritaUpdate']);
         Route::delete('/berita/{id}', [CommandCenterApiController::class, 'beritaDestroy']);
