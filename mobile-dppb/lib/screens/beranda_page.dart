@@ -58,11 +58,7 @@ class BerandaPage extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
                 decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppTheme.primaryDark, AppTheme.primaryLight],
-                  ),
+                  color: Color(0xFF0F4C81),
                   borderRadius: BorderRadius.vertical(
                     bottom: Radius.circular(14),
                   ),
@@ -127,11 +123,11 @@ class BerandaPage extends StatelessWidget {
                           ),
                           child: Text(
                             summary?.ewsLevel == 'normal'
-                                ? 'EWS Normal'
-                                : 'EWS Waspada II',
+                                ? 'Pasokan Normal'
+                                : 'Perlu Perhatian',
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: summary?.ewsLevel == 'normal'
                                   ? AppTheme.success
                                   : const Color(0xFF92400E),
@@ -322,7 +318,7 @@ class BerandaPage extends StatelessWidget {
                                   const SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
-                                      '${featuredVessel.kodeKapal} · GPS Disamarkan',
+                                      featuredVessel.statusWarga,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -362,17 +358,17 @@ class BerandaPage extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'ETA Sandar: ${featuredVessel.etaTiba}',
+                              'Perkiraan tiba: ${featuredVessel.etaTiba}',
                               style: const TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 color: AppTheme.textPrimary,
                               ),
                             ),
                             Text(
-                              'Gelombang ${featuredVessel.tinggiGelombangM.toStringAsFixed(1)} m',
+                              featuredVessel.kawasan,
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: AppTheme.textSecondary,
                               ),
                             ),
@@ -392,7 +388,7 @@ class BerandaPage extends StatelessWidget {
                       'Info Pangan Hari Ini',
                       style: TextStyle(
                         fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: AppTheme.textPrimary,
                       ),
                     ),
@@ -402,14 +398,19 @@ class BerandaPage extends StatelessWidget {
                         'Lihat Semua →',
                         style: TextStyle(
                           fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.primary,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 3),
+                const Text(
+                  'HET adalah batas harga eceran tertinggi resmi pemerintah sebagai acuan belanja.',
+                  style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 8),
                 StyledCard(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -769,8 +770,10 @@ class _StatusBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        status,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+        status == 'Tertunda Cuaca'
+            ? 'Pengiriman tertunda'
+            : (status == 'Bersandar' ? 'Pasokan telah tiba' : 'Dalam perjalanan'),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
       ),
     );
   }

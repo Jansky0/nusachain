@@ -33,9 +33,9 @@ class LaporPage extends StatefulWidget {
 
 class _LaporPageState extends State<LaporPage> {
   final _formKey = GlobalKey<FormState>();
-  final _namaController = TextEditingController(text: 'Rendi');
+  final _namaController = TextEditingController();
   final _teleponController = TextEditingController();
-  final _wilayahController = TextEditingController(text: 'Kalabahi (Alor)');
+  final _wilayahController = TextEditingController();
   final _pasarController = TextEditingController();
   final _hargaController = TextEditingController();
   final _hetController = TextEditingController(text: '12500');
@@ -203,9 +203,9 @@ class _LaporPageState extends State<LaporPage> {
     _hargaController.clear();
     _keteranganController.clear();
 
-    final ticketCode = widget.api.aduans.isNotEmpty
+    final ticketCode = sentToServer && widget.api.aduans.isNotEmpty
         ? widget.api.aduans.first.kodeTiket
-        : '#NC-${DateTime.now().millisecondsSinceEpoch % 1000}';
+        : 'Tersimpan di perangkat';
 
     showDialog<void>(
       context: context,
@@ -412,7 +412,10 @@ class _LaporPageState extends State<LaporPage> {
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: _namaController,
-                    decoration: const InputDecoration(labelText: 'Nama Pelapor'),
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Pelapor',
+                      hintText: 'Masukkan nama Anda',
+                    ),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
                   ),
                   const SizedBox(height: 12),
@@ -653,9 +656,84 @@ class _LaporPageState extends State<LaporPage> {
             ),
           ),
           const SizedBox(height: 20),
+          if (widget.api.pendingQueue.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Antrean Belum Terkirim (${widget.api.pendingQueue.length})',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                TextButton.icon(
+                  onPressed: widget.api.isSyncingQueue
+                      ? null
+                      : () async {
+                          await widget.api.syncPendingAduans();
+                        },
+                  icon: const Icon(Icons.sync, size: 16),
+                  label: Text(widget.api.isSyncingQueue ? 'Mengirim...' : 'Kirim Ulang'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...widget.api.pendingQueue.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: StyledCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            item.payload['nama_komoditas']?.toString() ?? 'Laporan Harga',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: item.status == 'Gagal Dikirim'
+                                  ? AppTheme.dangerSoft
+                                  : AppTheme.warningSoft,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              item.status,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: item.status == 'Gagal Dikirim'
+                                    ? AppTheme.danger
+                                    : AppTheme.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${item.payload['lokasi_pasar'] ?? '-'} · ${item.payload['wilayah'] ?? '-'}',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      if (item.lastError != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          item.lastError!,
+                          style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text(
             'Riwayat Tiket Aduan (${aduans.length})',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
           ...aduans.map(
@@ -707,7 +785,26 @@ class _LaporPageState extends State<LaporPage> {
                         'Pelapor: ${aduan.namaPelapor} (${aduan.wilayah})',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
-                      if (aduan.fotoUrl != null || aduan.namaFoto != null) ...[
+                      if (aduan.ringkasanPublik != null &&
+                          aduan.ringkasanPublik!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Perkembangan: ${aduan.ringkasanPublik!}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (aduan.hasFoto || aduan.fotoUrl != null || aduan.namaFoto != null) ...[
                         const SizedBox(height: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(

@@ -9,37 +9,10 @@ class PriceTrendChart extends StatelessWidget {
 
   const PriceTrendChart({super.key, required this.komoditas});
 
-  List<double> _buildSeries() {
-    final het = komoditas.hetResmi.toDouble();
-    final current = komoditas.hargaPasar.toDouble();
-    final diff = current - het;
-
-    if (diff <= 500) {
-      return [
-        het + 100,
-        het + 200,
-        het + 150,
-        het + 300,
-        het + 250,
-        current,
-        current,
-      ];
-    }
-
-    return [
-      het + diff * 0.15,
-      het + diff * 0.25,
-      het + diff * 0.42,
-      het + diff * 0.65,
-      het + diff * 0.85,
-      het + diff * 0.94,
-      current,
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
-    final series = _buildSeries();
+    final history = komoditas.priceHistory;
+    final hasRealHistory = history.length >= 2;
     final isOver = komoditas.selisihHet > 0;
 
     return Container(
@@ -56,7 +29,7 @@ class PriceTrendChart extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Tren 7 Hari · ${komoditas.namaKomoditas}',
+                      'Riwayat Harga · ${komoditas.namaKomoditas}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -66,7 +39,7 @@ class PriceTrendChart extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      komoditas.wilayah,
+                      '${komoditas.wilayah} · Acuan ${komoditas.jenisHargaAcuan}',
                       style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
                     ),
                   ],
@@ -80,11 +53,11 @@ class PriceTrendChart extends StatelessWidget {
                 ),
                 child: Text(
                   isOver
-                      ? '+${komoditas.persenDisparitas}% vs HET'
-                      : 'Stabil Sesuai HET',
+                      ? '+${komoditas.persenDisparitas}% vs ${komoditas.jenisHargaAcuan}'
+                      : 'Sesuai ${komoditas.jenisHargaAcuan}',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: isOver ? AppTheme.danger : AppTheme.success,
                   ),
                 ),
@@ -92,34 +65,69 @@ class PriceTrendChart extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            height: 120,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _PriceTrendPainter(
-                series: series,
-                het: komoditas.hetResmi.toDouble(),
-                isOver: isOver,
+          if (!hasRealHistory)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+              decoration: BoxDecoration(
+                color: AppTheme.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.border),
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('H-6', style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondary)),
-              Text('H-4', style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondary)),
-              Text('H-2', style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondary)),
-              Text(
-                'Hari Ini',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
+              child: const Column(
+                children: [
+                  Icon(Icons.timeline_outlined, color: AppTheme.textSecondary, size: 26),
+                  SizedBox(height: 6),
+                  Text(
+                    'Riwayat harga historis belum tersedia.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Grafik hanya menampilkan data pencatatan harga aktual dari petugas.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 120,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _PriceTrendPainter(
+                  series: history.map((e) => e.hargaPasar.toDouble()).toList(),
+                  het: komoditas.hetResmi.toDouble(),
+                  isOver: isOver,
+                  acuanLabel: komoditas.jenisHargaAcuan,
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  history.first.recordedAt,
+                  style: const TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
+                ),
+                Text(
+                  history.last.recordedAt,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -130,8 +138,7 @@ class PriceTrendChart extends StatelessWidget {
               const SizedBox(width: 14),
               _LegendItem(
                 color: AppTheme.primary,
-                label: 'HET (${formatRupiah(komoditas.hetResmi)})',
-                dashed: true,
+                label: '${komoditas.jenisHargaAcuan} (${formatRupiah(komoditas.hetResmi)})',
               ),
             ],
           ),
@@ -144,12 +151,10 @@ class PriceTrendChart extends StatelessWidget {
 class _LegendItem extends StatelessWidget {
   final Color color;
   final String label;
-  final bool dashed;
 
   const _LegendItem({
     required this.color,
     required this.label,
-    this.dashed = false,
   });
 
   @override
@@ -174,7 +179,7 @@ class _LegendItem extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: AppTheme.textSecondary,
               ),
             ),
@@ -189,11 +194,13 @@ class _PriceTrendPainter extends CustomPainter {
   final List<double> series;
   final double het;
   final bool isOver;
+  final String acuanLabel;
 
   _PriceTrendPainter({
     required this.series,
     required this.het,
     required this.isOver,
+    required this.acuanLabel,
   });
 
   @override
@@ -210,7 +217,6 @@ class _PriceTrendPainter extends CustomPainter {
       return h - (((val - minVal) / range) * (h - 16)) - 8;
     }
 
-    // Horizontal grid lines
     final gridPaint = Paint()
       ..color = AppTheme.border
       ..strokeWidth = 1;
@@ -219,7 +225,6 @@ class _PriceTrendPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(w, y), gridPaint);
     }
 
-    // HET dashed reference line
     final hetY = yFor(het);
     final hetPaint = Paint()
       ..color = AppTheme.primary
@@ -235,11 +240,11 @@ class _PriceTrendPainter extends CustomPainter {
     }
 
     final hetLabel = TextPainter(
-      text: const TextSpan(
-        text: 'HET',
-        style: TextStyle(
+      text: TextSpan(
+        text: acuanLabel,
+        style: const TextStyle(
           fontSize: 9.5,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: AppTheme.primary,
         ),
       ),
@@ -247,7 +252,6 @@ class _PriceTrendPainter extends CustomPainter {
     )..layout();
     hetLabel.paint(canvas, Offset(4, math.max(0, hetY - 13)));
 
-    // Price curve points
     final lineColor = isOver ? AppTheme.danger : AppTheme.success;
     final points = <Offset>[];
     for (var i = 0; i < series.length; i++) {
@@ -255,24 +259,6 @@ class _PriceTrendPainter extends CustomPainter {
       points.add(Offset(x, yFor(series[i])));
     }
 
-    // Soft area gradient under curve
-    final areaPath = Path()..moveTo(points.first.dx, h);
-    for (final pt in points) {
-      areaPath.lineTo(pt.dx, pt.dy);
-    }
-    areaPath.lineTo(points.last.dx, h);
-    areaPath.close();
-    canvas.drawPath(
-      areaPath,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(0, 0),
-          Offset(0, h),
-          [lineColor.withValues(alpha: 0.22), lineColor.withValues(alpha: 0.0)],
-        ),
-    );
-
-    // Line stroke
     final linePath = Path()..moveTo(points.first.dx, points.first.dy);
     for (final pt in points.skip(1)) {
       linePath.lineTo(pt.dx, pt.dy);
@@ -282,23 +268,22 @@ class _PriceTrendPainter extends CustomPainter {
       Paint()
         ..color = lineColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
+        ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Points
     for (var i = 0; i < points.length; i++) {
       final pt = points[i];
       final isLast = i == points.length - 1;
-      canvas.drawCircle(pt, isLast ? 4.5 : 3, Paint()..color = Colors.white);
+      canvas.drawCircle(pt, isLast ? 4.2 : 2.8, Paint()..color = Colors.white);
       canvas.drawCircle(
         pt,
-        isLast ? 4.5 : 3,
+        isLast ? 4.2 : 2.8,
         Paint()
           ..color = lineColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+          ..strokeWidth = 1.8,
       );
     }
   }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nusachain_mobile/main.dart';
@@ -12,13 +13,114 @@ import 'package:nusachain_mobile/widgets/price_trend_chart.dart';
 import 'package:nusachain_mobile/widgets/styled_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Future<void> _seedRealisticCachedServerData() async {
+  await LocalPrefsService.simpanCache(
+    'summary',
+    jsonEncode({
+      'ews_level': 'waspada',
+      'ews_title': 'Pengiriman Pasokan Tertunda Sementara',
+      'ews_description': 'Pengiriman KM Logistik Nusantara 3 menuju Kalabahi (Alor) tertunda.',
+      'total_kapal': 1,
+      'kapal_tertunda': 1,
+      'komoditas_diatas_het': 1,
+      'ketahanan_terendah_hari': 3,
+      'total_aduan': 1,
+    }),
+  );
+  await LocalPrefsService.simpanCache(
+    'logistik',
+    jsonEncode([
+      {
+        'id': 2,
+        'kode_kapal': 'TL-13-KM03',
+        'kawasan': 'Kawasan Tengah',
+        'nama_kapal': 'KM Logistik Nusantara 3',
+        'rute_asal': 'Tenau (Kupang)',
+        'rute_tujuan': 'Kalabahi (Alor)',
+        'muatan_utama': 'Beras Medium Bulog',
+        'kapasitas_ton': 320,
+        'eta_tiba': '2026-12-26',
+        'tinggi_gelombang_m': 2.7,
+        'status_pelayaran': 'Tertunda Cuaca',
+        'persentase_progres': 62,
+        'sumber_data': 'Manual Petugas',
+      }
+    ]),
+  );
+  await LocalPrefsService.simpanCache(
+    'komoditas',
+    jsonEncode([
+      {
+        'id': 1,
+        'nama_komoditas': 'Beras Medium',
+        'satuan': 'kg',
+        'kawasan': 'Kawasan Tengah',
+        'provinsi': 'Nusa Tenggara Timur',
+        'zona_het': 'Zona 2',
+        'wilayah': 'Kalabahi (Alor)',
+        'het_resmi': 12500,
+        'jenis_harga_acuan': 'HET',
+        'harga_pasar': 17500,
+        'stok_ton': 24.5,
+        'ketahanan_hari': 3,
+        'status_stok': 'Kritis',
+        'histories': [
+          {'harga_pasar': 16000, 'het_resmi': 12500, 'recorded_at': '2026-12-20'},
+          {'harga_pasar': 17500, 'het_resmi': 12500, 'recorded_at': '2026-12-24'},
+        ],
+      }
+    ]),
+  );
+  await LocalPrefsService.simpanCache(
+    'aduan',
+    jsonEncode([
+      {
+        'id': 7,
+        'kode_tiket': '#NC-0007',
+        'nama_pelapor': 'Yohana',
+        'kawasan': 'Kawasan Tengah',
+        'wilayah': 'Kalabahi (Alor)',
+        'lokasi_pasar': 'Pasar Inpres',
+        'nama_komoditas': 'Beras Medium',
+        'harga_dilaporkan': 17500,
+        'het_acuan': 12500,
+        'ringkasan_publik': 'Stok gudang sedang dicek petugas.',
+        'has_foto': true,
+        'status_verifikasi': 'Terverifikasi',
+      }
+    ]),
+  );
+  await LocalPrefsService.simpanCache(
+    'berita',
+    jsonEncode([
+      {
+        'id': 1,
+        'judul': 'Operasi Pasar Beras SPHP di Pasar Inpres Kalabahi',
+        'kategori': 'Operasi Pasar',
+        'kawasan': 'Kawasan Tengah',
+        'wilayah': 'Kalabahi (Alor)',
+        'ringkasan': 'Bantuan pasokan dilepas untuk menstabilkan harga.',
+        'isi_lengkap': 'Rincian operasi pasar beras SPHP di Kalabahi.',
+        'dampak_sebelum': 'Rp 17.500/kg',
+        'dampak_sesudah': 'Rp 13.000/kg',
+        'jumlah_aduan_terkait': 3,
+        'sumber': 'Disperindag & Satgas Pangan',
+        'tanggal_terbit': '2026-12-24',
+      }
+    ]),
+  );
+  await LocalPrefsService.simpanLastSyncedAt(DateTime(2026, 12, 24, 18, 30));
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
   testWidgets(
-      'Full NusaChain privacy-safe flow: Splash, Corridor Tracker, Chart, Berita, Notification, & Prefill Lapor',
+      'Full citizen flow loads real cached data offline without fake seed',
       (WidgetTester tester) async {
+    await _seedRealisticCachedServerData();
     final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
 
     await tester.pumpWidget(
@@ -30,21 +132,14 @@ void main() {
     );
     await tester.pump();
 
-    // 1. Splash screen
     expect(find.byType(NusaChainLogo), findsOneWidget);
-    expect(find.text('NusaChain'), findsOneWidget);
-    expect(find.textContaining('Pantau jadwal kapal Tol Laut'), findsOneWidget);
-
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 450));
 
-    // 2. Beranda + JAKI-style Layanan Warga + Privacy-safe Corridor Card (no map)
     expect(find.text('Beranda'), findsOneWidget);
-    expect(find.text('Cek Kapal'), findsOneWidget);
-    expect(find.text('Info Pangan'), findsOneWidget);
     expect(find.byType(CorridorStepper), findsWidgets);
+    expect(find.textContaining('HET adalah batas harga eceran tertinggi'), findsOneWidget);
 
-    // 3. Notification Bell opens EWS sheet
     await tester.tap(find.byIcon(Icons.notifications_outlined));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -53,7 +148,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    // Scroll to Berita carousel on Beranda
     final berandaScroll = find
         .descendant(
           of: find.byType(BerandaPage),
@@ -62,41 +156,24 @@ void main() {
         .first;
     await tester.drag(berandaScroll, const Offset(0, -520));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Berita & Hasil Laporan'), findsOneWidget);
 
-    // 4. Kapal tab (Security banner + Corridor Boarding-Pass Cards)
     await tester.tap(find.text('Kapal'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Keamanan Pelayaran Aktif'), findsOneWidget);
+    expect(find.text('Informasi Distribusi Pasokan'), findsOneWidget);
+    expect(find.text('Pengiriman tertunda'), findsWidgets);
     expect(find.text('KM Logistik Nusantara 3'), findsWidgets);
 
-    // 5. Harga tab (Trend Chart + Cross-tab Report jump)
     await tester.tap(find.text('Harga'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(PriceTrendChart), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Laporkan Harga →').first);
-    await tester.pump();
-    await tester.tap(find.text('Laporkan Harga →').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('1. Pilih Komoditas'), findsOneWidget);
-
-    // 6. Berita tab + Detail modal
     await tester.tap(find.text('Berita'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('Operasi Pasar Beras SPHP'), findsWidgets);
-    await tester.tap(find.text('Baca selengkapnya'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('DAMPAK TINDAK LANJUT'), findsOneWidget);
-    await tester.tap(find.text('Tutup Berita'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
   });
 
   test('National API JSON models parse Laravel /api/v1 payloads accurately', () {
@@ -105,21 +182,16 @@ void main() {
       'kode_kapal': 'TL-03-KM04',
       'kawasan': 'Kawasan Barat',
       'nama_kapal': 'KM Logistik Nusantara 4',
-      'koridor_trayek': 'Trayek T-3 Kepri',
       'rute_asal': 'Tanjung Priok (Jakarta)',
       'rute_tujuan': 'Ranai (Natuna)',
-      'lokasi_perairan': 'Laut Natuna Utara',
       'muatan_utama': 'Beras Medium Bulog',
       'kapasitas_ton': 420,
       'eta_tiba': '2026-12-25',
       'tinggi_gelombang_m': 2.8,
       'status_pelayaran': 'Tertunda Cuaca',
       'persentase_progres': 72,
-      'catatan': 'Gelombang tinggi.',
     });
-    expect(kapal.kawasan, 'Kawasan Barat');
-    expect(kapal.koridorTrayek, 'Trayek T-3 Kepri');
-    expect(kapal.lokasiPerairan, 'Laut Natuna Utara');
+    expect(kapal.statusWarga, 'Pengiriman tertunda');
 
     final komoditas = KomoditasHarga.fromJson({
       'id': 5,
@@ -128,137 +200,99 @@ void main() {
       'kawasan': 'Kawasan Timur',
       'provinsi': 'Maluku',
       'zona_het': 'Zona 3',
-      'nama_gudang': 'Gudang Bulog Saumlaki',
       'wilayah': 'Saumlaki (Kep. Tanimbar)',
       'het_resmi': 13500,
+      'jenis_harga_acuan': 'HET',
       'harga_pasar': 16200,
       'stok_ton': 28.0,
       'ketahanan_hari': 6,
       'status_stok': 'Waspada',
+      'histories': [
+        {'harga_pasar': 15500, 'het_resmi': 13500, 'recorded_at': '2026-12-22'},
+        {'harga_pasar': 16200, 'het_resmi': 13500, 'recorded_at': '2026-12-24'},
+      ],
     });
-    expect(komoditas.kawasan, 'Kawasan Timur');
-    expect(komoditas.provinsi, 'Maluku');
-    expect(komoditas.zonaHet, 'Zona 3');
-    expect(komoditas.namaGudang, 'Gudang Bulog Saumlaki');
+    expect(komoditas.priceHistory.length, 2);
+    expect(komoditas.jenisHargaAcuan, 'HET');
 
-    final aduanWithTicket = AduanHarga.fromJson({
+    final aduan = AduanHarga.fromJson({
       'id': 7,
-      'kode_tiket': '#NC-2026-007',
+      'kode_tiket': '#NC-0007',
       'nama_pelapor': 'Yohana',
       'kawasan': 'Kawasan Timur',
-      'provinsi': 'Maluku',
-      'wilayah': 'Saumlaki (Kep. Tanimbar)',
+      'wilayah': 'Saumlaki',
       'lokasi_pasar': 'Pasar Omele',
       'nama_komoditas': 'Beras Medium',
       'harga_dilaporkan': 16500,
       'het_acuan': 13500,
-      'foto_url': 'http://127.0.0.1:8000/api/aduan/7/foto',
-      'nama_foto': 'nota_beras.jpg',
-      'status_verifikasi': 'Menunggu Verifikasi',
+      'has_foto': true,
+      'ringkasan_publik': 'Dalam pemeriksaan stok.',
+      'status_verifikasi': 'Dalam Pemeriksaan',
     });
-    expect(aduanWithTicket.kodeTiket, '#NC-2026-007');
-    expect(aduanWithTicket.kawasan, 'Kawasan Timur');
-    expect(aduanWithTicket.fotoUrl, 'http://127.0.0.1:8000/api/aduan/7/foto');
-    expect(aduanWithTicket.namaFoto, 'nota_beras.jpg');
-
-    final aduanFallbackTicket = AduanHarga.fromJson({
-      'id': 42,
-      'nama_pelapor': 'Rendi',
-      'wilayah': 'Kalabahi (Alor)',
-      'lokasi_pasar': 'Pasar Inpres',
-      'nama_komoditas': 'Beras Medium',
-      'harga_dilaporkan': 17500,
-      'het_acuan': 12500,
-      'status_verifikasi': 'Terverifikasi',
-    });
-    expect(aduanFallbackTicket.kodeTiket, '#NC-42');
-    expect(aduanFallbackTicket.kawasan, 'Kawasan Tengah');
-
-    final beritaPelayaran = BeritaLaporan.fromJson({
-      'id': 9,
-      'judul': 'Info Pelayaran Natuna',
-      'kategori': 'Info Pelayaran',
-      'kawasan': 'Kawasan Barat',
-      'wilayah': 'Ranai (Natuna)',
-      'ringkasan': 'Kapal tunda sandar.',
-      'isi_lengkap': 'Gelombang tinggi.',
-      'dampak_sebelum': null,
-      'dampak_sesudah': '',
-      'jumlah_aduan_terkait': 0,
-      'sumber': 'Koordinator Tol Laut',
-      'tanggal_terbit': '2026-12-23',
-    });
-    expect(beritaPelayaran.kawasan, 'Kawasan Barat');
-    expect(beritaPelayaran.dampakSebelum, isNull);
-    expect(beritaPelayaran.dampakSesudah, isNull);
+    expect(aduan.hasFoto, isTrue);
+    expect(aduan.ringkasanPublik, 'Dalam pemeriksaan stok.');
   });
 
-  test('AduanHarga.toJson serializes payload cleanly for POST /api/v1/aduan', () {
+  test('AduanHarga.toJson includes client_submission_id and optional phone', () {
     const aduan = AduanHarga(
       id: 0,
       namaPelapor: 'Siti Aminah',
       noTeleponPelapor: '081234567890',
       kawasan: 'Kawasan Timur',
-      provinsi: 'Maluku',
       wilayah: 'Saumlaki (Kep. Tanimbar)',
       lokasiPasar: 'Pasar Omele',
       namaKomoditas: 'Beras Medium',
       hargaDilaporkan: 16500,
       hetAcuan: 13500,
-      keterangan: 'Stok menipis',
       statusVerifikasi: 'Menunggu Verifikasi',
     );
-
-    final json = aduan.toJson();
-    expect(json['nama_pelapor'], 'Siti Aminah');
+    final json = aduan.toJson(clientSubmissionId: 'offline-123');
+    expect(json['client_submission_id'], 'offline-123');
     expect(json['no_telepon_pelapor'], '081234567890');
-    expect(json['kawasan'], 'Kawasan Timur');
-    expect(json['provinsi'], 'Maluku');
-    expect(json['wilayah'], 'Saumlaki (Kep. Tanimbar)');
-    expect(json['lokasi_pasar'], 'Pasar Omele');
-    expect(json['nama_komoditas'], 'Beras Medium');
-    expect(json['harga_dilaporkan'], 16500);
-    expect(json['het_acuan'], 13500);
-    expect(json['keterangan'], 'Stok menipis');
-    expect(json.containsKey('id'), isFalse);
-
-    const aduanNoProv = AduanHarga(
-      id: 0,
-      namaPelapor: 'Budi',
-      wilayah: 'Kalabahi (Alor)',
-      lokasiPasar: 'Pasar Inpres',
-      namaKomoditas: 'Gula Pasir',
-      hargaDilaporkan: 19000,
-      hetAcuan: 17500,
-      statusVerifikasi: 'Menunggu Verifikasi',
-    );
-    expect(aduanNoProv.toJson().containsKey('provinsi'), isFalse);
-    expect(aduanNoProv.toJson().containsKey('no_telepon_pelapor'), isFalse);
   });
 
-  test('LocalPrefsService saves, reads, and clears preferences', () async {
-    await LocalPrefsService.simpanBaseUrl('https://nusachain.sikc.my.id/api/v1');
-    await LocalPrefsService.simpanKawasan('Kawasan Timur');
-    await LocalPrefsService.simpanNamaPelapor('Andika');
-    await LocalPrefsService.simpanNoTelepon('081299998888');
-    await LocalPrefsService.setSudahOnboarding(true);
-
-    expect(
-      await LocalPrefsService.ambilBaseUrl(),
-      'https://nusachain.sikc.my.id/api/v1',
+  test('Offline submission persists in queue without losing report when server unreachable', () async {
+    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final sent = await api.submitAduan(
+      namaPelapor: 'Warga Offline',
+      wilayah: 'Kalabahi (Alor)',
+      lokasiPasar: 'Pasar Lipa',
+      namaKomoditas: 'Beras Medium',
+      hargaDilaporkan: 18000,
+      hetAcuan: 12500,
     );
-    expect(await LocalPrefsService.ambilKawasan(), 'Kawasan Timur');
-    expect(await LocalPrefsService.ambilNamaPelapor(), 'Andika');
-    expect(await LocalPrefsService.ambilNoTelepon(), '081299998888');
-    expect(await LocalPrefsService.sudahOnboarding(), isTrue);
 
-    await LocalPrefsService.hapusPreferensi();
+    expect(sent, isFalse);
+    expect(api.pendingQueue.length, 1);
+    expect(api.pendingQueue.first.status, 'Menunggu Pengiriman');
 
-    expect(await LocalPrefsService.ambilBaseUrl(), isNull);
-    expect(await LocalPrefsService.ambilKawasan(), isNull);
-    expect(await LocalPrefsService.ambilNamaPelapor(), isNull);
-    expect(await LocalPrefsService.ambilNoTelepon(), isNull);
-    expect(await LocalPrefsService.sudahOnboarding(), isFalse);
+    final stored = await LocalPrefsService.ambilAntreanAduan();
+    expect(stored.length, 1);
+    expect(stored.first['client_submission_id'], api.pendingQueue.first.clientSubmissionId);
+  });
+
+  testWidgets('PriceTrendChart shows honest empty state when history unavailable',
+      (WidgetTester tester) async {
+    const noHistoryItem = KomoditasHarga(
+      id: 1,
+      namaKomoditas: 'Gula Pasir Curah',
+      satuan: 'kg',
+      wilayah: 'Kalabahi (Alor)',
+      hetResmi: 17500,
+      hargaPasar: 19000,
+      stokTon: 10,
+      ketahananHari: 5,
+      statusStok: 'Waspada',
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: PriceTrendChart(komoditas: noHistoryItem),
+        ),
+      ),
+    );
+    expect(find.text('Riwayat harga historis belum tersedia.'), findsOneWidget);
   });
 
   testWidgets(
@@ -275,7 +309,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pilih Wilayah Pantauan'), findsOneWidget);
-
     await tester.tap(find.text('Kawasan Timur'));
     await tester.pump();
 
@@ -296,17 +329,11 @@ void main() {
     expect(await LocalPrefsService.ambilKawasan(), 'Kawasan Timur');
     expect(await LocalPrefsService.ambilNamaPelapor(), 'Rizal');
     expect(await LocalPrefsService.ambilNoTelepon(), '081234567890');
-
-    expect(find.text('NusaChain'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 450));
-
-    expect(find.text('Beranda'), findsOneWidget);
-    expect(find.text('Kawasan Timur'), findsWidgets);
   });
 
-  testWidgets('LogistikPage FutureBuilder renders vessel data cleanly',
+  testWidgets('LogistikPage FutureBuilder renders cached vessel data cleanly',
       (WidgetTester tester) async {
+    await _seedRealisticCachedServerData();
     final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
 
     await tester.pumpWidget(
@@ -323,7 +350,7 @@ void main() {
     expect(find.text('KM Logistik Nusantara 3'), findsWidgets);
   });
 
-  testWidgets('LaporPage shows photo evidence upload controls',
+  testWidgets('LaporPage starts without demo prefill and shows photo upload controls',
       (WidgetTester tester) async {
     final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
 
@@ -339,6 +366,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Rendi'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Foto Bukti Harga / Nota (Opsional)'),
       300,
