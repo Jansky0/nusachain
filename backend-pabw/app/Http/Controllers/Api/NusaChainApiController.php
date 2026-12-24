@@ -11,9 +11,11 @@ use App\Models\BeritaLaporan;
 use App\Services\AuditLogger;
 use App\Services\ReferencePriceResolver;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Modules\AduanHarga\Models\AduanHarga;
 use Modules\AduanHarga\Models\AduanStatusHistory;
@@ -178,28 +180,11 @@ class NusaChainApiController extends Controller
             'foto_bukti' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf', 'max:5120'],
         ]);
 
-        // Idempotency: cegah duplikasi & konflik isi saat antrean offline dikirim ulang
-        if (! empty($validated['client_submission_id'])) {
-            $existing = AduanHarga::query()
-                ->where('client_submission_id', $validated['client_submission_id'])
-                ->first();
-
-            if ($existing) {
-                $samePayload = strcasecmp(trim($existing->lokasi_pasar), trim($validated['lokasi_pasar'])) === 0
-                    && strcasecmp(trim($existing->nama_komoditas), trim($validated['nama_komoditas'])) === 0
-                    && (int) $existing->harga_dilaporkan === (int) $validated['harga_dilaporkan'];
-
-                if (! $samePayload) {
-                    return response()->json([
-                        'message' => 'ID pengiriman sudah digunakan untuk laporan berbeda dan tidak boleh menimpa data sebelumnya.',
-                    ], 409);
-                }
-
-                return response()->json([
-                    'message' => 'Laporan sudah pernah diterima sebelumnya.',
-                    'duplicate' => true,
-                    'data' => PublicAduanResource::make($existing)->resolve($request),
-                ], 200);
+        $fotoSha256 = null;
+        if ($request->hasFile('foto_bukti')) {
+            $realPath = $request->file('foto_bukti')->getRealPath();
+            if ($realPath !== false && is_file($realPath)) {
+                $fotoSha256 = hash_file('sha256', $realPath) ?: null;
             }
         }
 
@@ -224,14 +209,43 @@ class NusaChainApiController extends Controller
 
         $matchedKomoditas = $resolved['komoditas'];
         $reportedAt = $validated['reported_at'] ?? null;
+        $normalizedSatuan = trim((string) ($validated['satuan'] ?? $matchedKomoditas?->satuan ?? 'kg')) ?: 'kg';
+
+        $canonicalPayload = [
+            'wilayah' => mb_strtolower(trim((string) $validated['wilayah'])),
+            'lokasi_pasar' => mb_strtolower(trim((string) $validated['lokasi_pasar'])),
+            'nama_komoditas' => mb_strtolower(trim((string) $validated['nama_komoditas'])),
+            'satuan' => mb_strtolower($normalizedSatuan),
+            'harga_dilaporkan' => (int) $validated['harga_dilaporkan'],
+            'nama_pelapor' => mb_strtolower(trim((string) $validated['nama_pelapor'])),
+            'no_telepon_pelapor' => preg_replace('/\s+/', '', trim((string) ($validated['no_telepon_pelapor'] ?? ''))),
+            'keterangan' => trim((string) ($validated['keterangan'] ?? '')),
+            'reported_at' => trim((string) ($reportedAt ?? '')),
+            'foto_sha256' => $fotoSha256 ?? '',
+        ];
+        $payloadHash = hash('sha256', (string) json_encode($canonicalPayload, JSON_UNESCAPED_UNICODE));
+
+        // Idempotency: cegah duplikasi & konflik isi saat antrean offline dikirim ulang
+        if (! empty($validated['client_submission_id'])) {
+            $existing = AduanHarga::query()
+                ->where('client_submission_id', $validated['client_submission_id'])
+                ->first();
+
+            if ($existing) {
+                return $this->resolveExistingSubmission($request, $existing, $canonicalPayload, $payloadHash);
+            }
+        }
+
         $data = collect($validated)->except(['foto_bukti', 'reported_at', 'het_acuan', 'jenis_harga_acuan'])->toArray();
-        $data['satuan'] = trim((string) ($validated['satuan'] ?? $matchedKomoditas?->satuan ?? 'kg')) ?: 'kg';
+        $data['satuan'] = $normalizedSatuan;
         $data['status_verifikasi'] = 'Menunggu Verifikasi';
         $data['user_id'] = $request->user()?->id;
         $data['komoditas_id'] = $resolved['komoditas_id'];
         $data['kawasan'] = $data['kawasan'] ?? $matchedKomoditas?->kawasan ?? 'Kawasan Tengah';
         $data['provinsi'] = $data['provinsi'] ?? $matchedKomoditas?->provinsi;
         $data['reported_at'] = $resolved['reported_at'];
+        $data['payload_hash'] = $payloadHash;
+        $data['foto_sha256'] = $fotoSha256;
 
         // Otoritatif: abaikan het_acuan dari klien; simpan snapshot versi acuan resmi
         $data['het_acuan'] = $resolved['het_acuan'];
@@ -241,40 +255,66 @@ class NusaChainApiController extends Controller
         $data['versi_acuan'] = $resolved['versi_acuan'];
         $data['status_acuan'] = $resolved['status'];
 
-        if ($request->hasFile('foto_bukti')) {
-            $file = $request->file('foto_bukti');
-            $data['foto_bukti'] = $file->store('bukti_harga', 'local');
-            $data['nama_foto'] = $file->getClientOriginalName();
-        }
-
         $trackingToken = bin2hex(random_bytes(24));
         $data['tracking_token_hash'] = hash('sha256', $trackingToken);
 
-        $aduan = DB::transaction(function () use ($data, $reportedAt, $resolved) {
-            $created = AduanHarga::create($data);
+        $storedFotoPath = null;
+        if ($request->hasFile('foto_bukti')) {
+            $file = $request->file('foto_bukti');
+            $storedFotoPath = $file->store('bukti_harga', 'local');
+            $data['foto_bukti'] = $storedFotoPath;
+            $data['nama_foto'] = $file->getClientOriginalName();
+        }
 
-            $note = 'Laporan diterima dari masyarakat melalui aplikasi publik.';
-            if ($reportedAt) {
-                $note .= " Waktu pencatatan offline perangkat: {$reportedAt}.";
-            }
-            if ($resolved['clock_note']) {
-                $note .= ' '.$resolved['clock_note'];
-            }
-            if ($resolved['status'] !== ReferencePriceResolver::STATUS_TERSEDIA) {
-                $note .= ' Harga acuan belum tersedia untuk verifikasi otomatis.';
+        try {
+            $aduan = DB::transaction(function () use ($data, $reportedAt, $resolved) {
+                $created = AduanHarga::create($data);
+
+                $note = 'Laporan diterima dari masyarakat melalui aplikasi publik.';
+                if ($reportedAt) {
+                    $note .= " Waktu pencatatan offline perangkat: {$reportedAt}.";
+                }
+                if ($resolved['clock_note']) {
+                    $note .= ' '.$resolved['clock_note'];
+                }
+                if ($resolved['status'] !== ReferencePriceResolver::STATUS_TERSEDIA) {
+                    $note .= ' Harga acuan belum tersedia untuk verifikasi otomatis.';
+                }
+
+                AduanStatusHistory::create([
+                    'aduan_harga_id' => $created->id,
+                    'user_id' => $created->user_id,
+                    'from_status' => null,
+                    'to_status' => 'Menunggu Verifikasi',
+                    'catatan' => $note,
+                    'created_at' => now(),
+                ]);
+
+                return $created;
+            });
+        } catch (QueryException $e) {
+            if ($storedFotoPath) {
+                Storage::disk('local')->delete($storedFotoPath);
             }
 
-            AduanStatusHistory::create([
-                'aduan_harga_id' => $created->id,
-                'user_id' => $created->user_id,
-                'from_status' => null,
-                'to_status' => 'Menunggu Verifikasi',
-                'catatan' => $note,
-                'created_at' => now(),
-            ]);
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            if (! empty($validated['client_submission_id']) && in_array($sqlState, ['23000', '23505'], true)) {
+                $existing = AduanHarga::query()
+                    ->where('client_submission_id', $validated['client_submission_id'])
+                    ->first();
 
-            return $created;
-        });
+                if ($existing) {
+                    return $this->resolveExistingSubmission($request, $existing, $canonicalPayload, $payloadHash);
+                }
+            }
+
+            throw $e;
+        } catch (\Throwable $e) {
+            if ($storedFotoPath) {
+                Storage::disk('local')->delete($storedFotoPath);
+            }
+            throw $e;
+        }
 
         $aduan->load('statusHistories');
 
@@ -295,5 +335,47 @@ class NusaChainApiController extends Controller
             'tracking_token' => $trackingToken,
             'data' => OwnerAduanResource::make($aduan)->resolve($request),
         ], 201);
+    }
+
+    /**
+     * Compare canonical payload hash (with legacy null-hash fallback) without leaking existing data.
+     */
+    private function resolveExistingSubmission(
+        Request $request,
+        AduanHarga $existing,
+        array $canonicalPayload,
+        string $payloadHash,
+    ): JsonResponse {
+        if (! empty($existing->payload_hash)) {
+            $samePayload = hash_equals($existing->payload_hash, $payloadHash);
+        } else {
+            // Backward compatibility untuk baris lama sebelum kolom payload_hash tersedia
+            $existingFotoHash = $existing->foto_sha256;
+            if ($existingFotoHash === null && $existing->foto_bukti && Storage::disk('local')->exists($existing->foto_bukti)) {
+                $existingFotoHash = hash('sha256', (string) Storage::disk('local')->get($existing->foto_bukti));
+            }
+
+            $samePayload = mb_strtolower(trim((string) $existing->wilayah)) === $canonicalPayload['wilayah']
+                && mb_strtolower(trim((string) $existing->lokasi_pasar)) === $canonicalPayload['lokasi_pasar']
+                && mb_strtolower(trim((string) $existing->nama_komoditas)) === $canonicalPayload['nama_komoditas']
+                && mb_strtolower(trim((string) ($existing->satuan ?: 'kg'))) === $canonicalPayload['satuan']
+                && (int) $existing->harga_dilaporkan === $canonicalPayload['harga_dilaporkan']
+                && mb_strtolower(trim((string) $existing->nama_pelapor)) === $canonicalPayload['nama_pelapor']
+                && preg_replace('/\s+/', '', trim((string) ($existing->no_telepon_pelapor ?? ''))) === $canonicalPayload['no_telepon_pelapor']
+                && trim((string) ($existing->keterangan ?? '')) === $canonicalPayload['keterangan']
+                && (string) ($existingFotoHash ?? '') === $canonicalPayload['foto_sha256'];
+        }
+
+        if (! $samePayload) {
+            return response()->json([
+                'message' => 'ID pengiriman sudah digunakan untuk laporan berbeda dan tidak boleh menimpa data sebelumnya.',
+            ], 409);
+        }
+
+        return response()->json([
+            'message' => 'Laporan sudah pernah diterima sebelumnya.',
+            'duplicate' => true,
+            'data' => PublicAduanResource::make($existing)->resolve($request),
+        ], 200);
     }
 }
