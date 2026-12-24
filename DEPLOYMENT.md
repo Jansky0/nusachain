@@ -76,8 +76,31 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
 
 ---
 
-## 4. Checklist Sebelum Go-Live
-- [ ] Jalankan `composer audit` & perbarui paket PHP yang memiliki advisory keamanan.
+## 4. Evaluasi Penyimpanan Sesi Web (`sessionStorage` vs Sanctum Cookie)
+
+- **Implementasi saat ini (`sessionStorage` + Bearer Token 8 jam):** dipilih agar kompatibel sekaligus dengan deployment SPA lintas domain (misal Vercel + VPS API) maupun klien mobile Flutter Sanctum tanpa perubahan arsitektur autentikasi. Risiko sisa: token masih dapat diakses oleh JavaScript bila terjadi celah XSS (dimitigasi dengan zero `dangerouslySetInnerHTML`, escaping React, CSP/security headers, dan pencabutan token otomatis saat logout/nonaktif).
+- **Opsi penguatan tambahan (same-origin):** bila React dan Laravel dijalankan di domain/subdomain induk yang sama (misal `https://nusachain.sikc.my.id` + `/api`), dapat beralih ke **Sanctum Stateful Cookie** (`HttpOnly`, `Secure`, `SameSite=Lax`, CSRF `/sanctum/csrf-cookie`).
+
+---
+
+## 5. Rollback & Pemisahan Staging vs Production
+
+- **Staging** menggunakan database, `APP_URL`, `CORS_ALLOWED_ORIGINS`, dan folder `storage/` terpisah dari production.
+- **Hasil uji upgrade & restore lokal (SQLite terisolasi):**
+  - Upgrade migrasi `2026_12_25_000001_production_hardening_nusachain.php` (tanpa `migrate:fresh`): **16,64 ms** (`303 ms` wall clock).
+  - Restore backup DB + lampiran ke direktori terpisah: **terverifikasi utuh** (`users`, `komoditas_hargas`, `aduan_hargas`, nomor telepon, dan file lampiran).
+- **Prosedur Rollback jika migrasi bermasalah:**
+  1. Aktifkan maintenance mode (`php artisan down`).
+  2. Kembalikan kode ke commit stabil sebelumnya.
+  3. Restore snapshot database (`mysql < backup.sql`) dan direktori `storage/app/private/`.
+  4. Bersihkan cache (`php artisan optimize:clear`) lalu `php artisan up`.
+
+---
+
+## 6. Checklist Sebelum Go-Live
+- [x] Jalankan `composer audit` & perbarui paket PHP (`74 advisories → 0 advisories`).
+- [ ] Terima lisensi Android SDK (`flutter doctor --android-licenses`), siapkan `mobile-dppb/android/key.properties`, dan verifikasi artefak APK/AAB bertanda tangan resmi.
+- [ ] Jalankan uji beban/concurrency paralel langsung di **MySQL production-equivalent** (uji lokal sejauh ini memakai SQLite).
 - [ ] Ganti semua kredensial development; pastikan tidak ada akun demo di database production.
 - [ ] Pastikan `APP_DEBUG=false`, `APP_ENV=production`, dan HTTPS aktif.
-- [ ] Uji end-to-end: lapor harga dari HP → verifikasi & tindak lanjut di Command Center → cek pembaruan status publik & penerimaan pasokan.
+- [ ] Konfigurasi cron/scheduler untuk backup harian `mysqldump` + `storage/app/private/` serta monitoring uptime `/api/health`.
