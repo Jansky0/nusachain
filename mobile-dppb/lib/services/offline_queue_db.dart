@@ -144,6 +144,17 @@ class OfflineQueueDb {
     });
   }
 
+  Future<void> confirmDelivery(SavedTicket ticket) async {
+    if (ticket.trackingToken.isEmpty) throw StateError('Token tiket belum tersedia');
+    final db = await _open();
+    await db.transaction((txn) async {
+      await txn.insert(tableTickets, ticket.toDbRow(),
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete(tableQueue, where: 'client_submission_id = ?',
+          whereArgs: [ticket.clientSubmissionId]);
+    });
+  }
+
   Future<void> upsertSavedTicket(SavedTicket ticket) async {
     final db = await _open();
     await db.transaction((txn) async {

@@ -117,8 +117,10 @@ class NusaChainApiController extends Controller
         return response()->json(PublicAduanResource::collection($rows)->resolve($request));
     }
 
-    public function aduanTrack(Request $request, string $token): JsonResponse
+    public function aduanTrack(Request $request, ?string $token = null): JsonResponse
     {
+        // Keep the legacy URL for installed clients. New clients avoid tokens in server access logs.
+        $token ??= $request->bearerToken() ?? '';
         if (! preg_match('/^[a-f0-9]{48}$/', $token)) {
             abort(404, 'Tiket tidak ditemukan atau token pelacakan tidak valid.');
         }
@@ -132,7 +134,8 @@ class NusaChainApiController extends Controller
             abort(404, 'Tiket tidak ditemukan atau token pelacakan tidak valid.');
         }
 
-        return response()->json(OwnerAduanResource::make($aduan)->resolve($request));
+        return response()->json(OwnerAduanResource::make($aduan)->resolve($request))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function berita(Request $request): JsonResponse
@@ -255,7 +258,7 @@ class NusaChainApiController extends Controller
         $data['versi_acuan'] = $resolved['versi_acuan'];
         $data['status_acuan'] = $resolved['status'];
 
-        $trackingToken = bin2hex(random_bytes(24));
+        $trackingToken = $this->recoveryToken($request) ?? bin2hex(random_bytes(24));
         $data['tracking_token_hash'] = hash('sha256', $trackingToken);
 
         $storedFotoPath = null;
@@ -334,7 +337,20 @@ class NusaChainApiController extends Controller
             'duplicate' => false,
             'tracking_token' => $trackingToken,
             'data' => OwnerAduanResource::make($aduan)->resolve($request),
-        ], 201);
+        ], 201)->header('Cache-Control', 'private, no-store');
+    }
+
+    // The installation persists a separate random secret before the first POST.
+    // Knowledge of a submission ID or an identical payload alone never grants access.
+    private function recoveryToken(Request $request): ?string
+    {
+        $proof = $request->header('X-Submission-Proof');
+        $id = $request->input('client_submission_id');
+        if (! is_string($id) || $id === '' || ! is_string($proof) || ! preg_match('/^[a-f0-9]{64}$/D', $proof)) {
+            return null;
+        }
+
+        return substr(hash_hmac('sha256', "aduan:v1:$id:$proof", app('encrypter')->getKey()), 0, 48);
     }
 
     /**
@@ -372,7 +388,11 @@ class NusaChainApiController extends Controller
             ], 409);
         }
 
+        $token = $this->recoveryToken($request);
+        $verified = $token !== null && hash_equals((string) $existing->tracking_token_hash, hash('sha256', $token));
+
         return response()->json([
+            ...($verified ? ['tracking_token' => $token] : []),
             'message' => 'Laporan sudah pernah diterima sebelumnya.',
             'duplicate' => true,
             'data' => PublicAduanResource::make($existing)->resolve($request),

@@ -355,6 +355,11 @@ class ApiService extends ChangeNotifier {
     return kapals.where((k) => k.kawasan == filterKawasan).toList();
   }
 
+  static String _newProof() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
   static String generateClientSubmissionId() {
     final rng = Random.secure();
     final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
@@ -412,6 +417,7 @@ class ApiService extends ChangeNotifier {
     );
 
     final payload = {
+      '_proof': _newProof(),
       ...aduanDraft.toJson(clientSubmissionId: submissionId),
       'reported_at': DateTime.now().toIso8601String(),
     };
@@ -491,7 +497,10 @@ class ApiService extends ChangeNotifier {
     );
 
     if (result.ok && _isServerReceiptVerified(result, requiresPhoto: hasPhoto)) {
-      await _recordConfirmedTicketAndRemoveQueueItem(queuedItem, result);
+      if (!await _recordConfirmedTicketAndRemoveQueueItem(queuedItem, result)) {
+        notifyListeners();
+        return SubmitResult(outcome: 'queued', clientSubmissionId: submissionId, message: lastError!);
+      }
       isOffline = false;
       lastError = null;
       notifyListeners();
@@ -536,6 +545,9 @@ class ApiService extends ChangeNotifier {
   }
 
   bool _isServerReceiptVerified(_SendOutcome result, {required bool requiresPhoto}) {
+    if (_queueDb.isSupported && !RegExp(r'^[0-9a-f]{48}$').hasMatch(result.trackingToken ?? '')) {
+      return false;
+    }
     if (result.kodeTiket == null || result.kodeTiket!.trim().isEmpty) {
       return false;
     }
@@ -545,7 +557,7 @@ class ApiService extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _recordConfirmedTicketAndRemoveQueueItem(
+  Future<bool> _recordConfirmedTicketAndRemoveQueueItem(
     OfflineAduanItem item,
     _SendOutcome result,
   ) async {
@@ -565,10 +577,12 @@ class ApiService extends ChangeNotifier {
         hasFoto: result.serverHasFoto ?? item.requiresPhoto,
         updatedAtIso: DateTime.now().toIso8601String(),
       );
-      if (ticket.trackingToken.isNotEmpty) {
-        await _queueDb.upsertSavedTicket(ticket);
+      try {
+        await _queueDb.confirmDelivery(ticket);
+      } catch (_) {
+        lastError = 'Tiket belum tersimpan di perangkat. Laporan tetap di antrean untuk dicoba lagi.';
+        return false;
       }
-      await _queueDb.deleteQueueItem(item.clientSubmissionId);
       pendingQueue = await _queueDb.getAllQueueItems();
       savedTickets = await _queueDb.getSavedTickets();
     } else {
@@ -577,6 +591,7 @@ class ApiService extends ChangeNotifier {
     }
 
     await OfflineAttachmentStore.deleteFile(item.fotoPath);
+    return true;
   }
 
   OfflineAduanItem _buildFailedQueueState(
@@ -598,6 +613,14 @@ class ApiService extends ChangeNotifier {
         retryCount: _retryBackoffs.length,
         lastError: result.message ??
             'Data ditolak validasi server (${result.statusCode}). Perbaiki lalu kirim ulang.',
+      );
+    }
+    if (result.ok && _queueDb.isSupported && (result.trackingToken ?? '').isEmpty) {
+      return item.copyWith(
+        status: 'Menunggu Konfirmasi',
+        retryCount: item.retryCount + 1,
+        nextRetryAtIso: now.add(_retryBackoffs.last).toIso8601String(),
+        lastError: 'Server menerima laporan, tetapi akses tiket belum terkonfirmasi. Draf tetap tersimpan.',
       );
     }
     if (result.ok && result.kodeTiket == null) {
@@ -653,6 +676,7 @@ class ApiService extends ChangeNotifier {
 
     final newId = generateClientSubmissionId();
     final newPayload = Map<String, dynamic>.from(oldItem.payload)
+      ..['_proof'] = _newProof()
       ..['client_submission_id'] = newId
       ..['reported_at'] = DateTime.now().toIso8601String();
 
@@ -821,6 +845,11 @@ class ApiService extends ChangeNotifier {
           }
         }
 
+        // A migrated draft may predate proof-based recovery.
+        if (_queueDb.isSupported && item.payload['_proof'] == null) {
+          item.payload['_proof'] = _newProof();
+          await _queueDb.updateQueueItem(item);
+        }
         final result = await _sendAduanPayload(
           payload: item.payload,
           fotoBytes: bytes,
@@ -833,8 +862,7 @@ class ApiService extends ChangeNotifier {
         }
 
         if (result.ok && _isServerReceiptVerified(result, requiresPhoto: item.requiresPhoto)) {
-          await _recordConfirmedTicketAndRemoveQueueItem(item, result);
-          syncedCount++;
+          if (await _recordConfirmedTicketAndRemoveQueueItem(item, result)) syncedCount++;
         } else {
           final updated = _buildFailedQueueState(item, result, now);
           await _updateItemInStore(updated);
@@ -859,8 +887,8 @@ class ApiService extends ChangeNotifier {
       try {
         final res = await _httpClient
             .get(
-              Uri.parse('$_baseUrl/aduan/track/${ticket.trackingToken}'),
-              headers: {'Accept': 'application/json'},
+              Uri.parse('$_baseUrl/aduan/track'),
+              headers: {'Accept': 'application/json', 'Authorization': 'Bearer ${ticket.trackingToken}'},
             )
             .timeout(const Duration(seconds: 6));
         if (res.statusCode == 200) {
@@ -899,6 +927,12 @@ class ApiService extends ChangeNotifier {
     String? fotoNama,
   }) async {
     try {
+      final fields = Map<String, dynamic>.from(payload);
+      final proof = fields.remove('_proof') as String?;
+      final headers = {
+        'Accept': 'application/json',
+        'X-Submission-Proof': ?proof,
+      };
       int statusCode;
       String body;
       if (fotoBytes != null && fotoBytes.isNotEmpty) {
@@ -906,8 +940,8 @@ class ApiService extends ChangeNotifier {
           'POST',
           Uri.parse('$_baseUrl/aduan'),
         );
-        request.headers['Accept'] = 'application/json';
-        payload.forEach((key, value) {
+        request.headers.addAll(headers);
+        fields.forEach((key, value) {
           if (value != null) {
             request.fields[key] = value.toString();
           }
@@ -928,9 +962,9 @@ class ApiService extends ChangeNotifier {
               Uri.parse('$_baseUrl/aduan'),
               headers: {
                 'Content-Type': 'application/json',
-                'Accept': 'application/json',
+                ...headers,
               },
-              body: jsonEncode(payload),
+              body: jsonEncode(fields),
             )
             .timeout(const Duration(seconds: 6));
         statusCode = response.statusCode;

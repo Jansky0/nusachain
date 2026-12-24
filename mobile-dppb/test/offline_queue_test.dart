@@ -93,8 +93,9 @@ void main() {
     await db2.close();
   });
 
-  test('2. Lost response after server commit retries same ID -> 200 duplicate -> single ticket & cleans photo', () async {
+  test('2. Lost response after server commit retries same ID -> 200 duplicate -> single tracked ticket', () async {
     final seenIds = <String>[];
+    final proofs = <String?>[];
     var callCount = 0;
 
     final client = MockClient((req) async {
@@ -102,6 +103,8 @@ void main() {
       final decodedBody = jsonDecode(req.body) as Map<String, dynamic>;
       final id = decodedBody['client_submission_id']?.toString() ?? 'missing';
       seenIds.add(id);
+      proofs.add(req.headers['X-Submission-Proof']);
+      expect(decodedBody.containsKey('_proof'), isFalse);
 
       if (callCount == 1) {
         // Server committed it, but client lost response
@@ -111,6 +114,7 @@ void main() {
       return http.Response(
         jsonEncode({
           'duplicate': true,
+          if (callCount >= 3) 'tracking_token': 'a' * 48,
           'message': 'Laporan sudah pernah diterima sebelumnya.',
           'data': {
             'kode_tiket': '#NC-0042',
@@ -146,10 +150,42 @@ void main() {
     expect(api.pendingQueue.length, 1);
 
     final synced = await api.syncPendingAduans(forceManual: true);
-    expect(synced, 1);
-    expect(api.pendingQueue, isEmpty);
-    expect(seenIds.length, 2);
+    expect(synced, 0);
+    expect((await db.getAllQueueItems()).single.status, 'Menunggu Konfirmasi');
+    await db.close();
+    final reopened = createDb();
+    final restarted = ApiService(httpClient: client, queueDb: reopened);
+    expect(await restarted.syncPendingAduans(forceManual: true), 1);
+    expect(restarted.pendingQueue, isEmpty);
+    expect((await reopened.getSavedTickets()).single.trackingToken, 'a' * 48);
+    await reopened.close();
+    expect(proofs.toSet().single, matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(seenIds.length, 3);
     expect(seenIds[0], seenIds[1]);
+    await db.close();
+  });
+
+  test('Failed ticket transaction preserves the queued report until retry', () async {
+    final db = createDb();
+    final api = ApiService(queueDb: db, httpClient: MockClient((_) async =>
+      http.Response(jsonEncode({
+        'tracking_token': 'b' * 48,
+        'data': {'kode_tiket': '#NC-0001', 'has_foto': true},
+      }), 201)));
+    await db.getAllQueueItems();
+    final raw = await databaseFactoryFfi.openDatabase(dbPath);
+    await raw.execute("CREATE TRIGGER abort_confirm BEFORE DELETE ON ${OfflineQueueDb.tableQueue} BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    final receipt = await api.submitAduan(namaPelapor: 'Uji', wilayah: 'Alor',
+      lokasiPasar: 'Pasar', namaKomoditas: 'Beras', hargaDilaporkan: 15000,
+      fotoBytes: Uint8List.fromList([1, 2, 3]), fotoNama: 'test.png');
+    expect(receipt.outcome, 'queued');
+    final file = File((await db.getAllQueueItems()).single.fotoPath!);
+    expect(await file.exists(), isTrue);
+    expect(await db.getSavedTickets(), isEmpty);
+    await raw.execute('DROP TRIGGER abort_confirm');
+    expect(await api.syncPendingAduans(forceManual: true), 1);
+    expect(await file.exists(), isFalse);
+    expect((await db.getSavedTickets()).single.kodeTiket, '#NC-0001');
     await db.close();
   });
 

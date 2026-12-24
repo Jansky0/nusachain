@@ -20,7 +20,7 @@ return [
             '#^http://192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$#',
         ],
 
-    'allowed_headers' => ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+    'allowed_headers' => ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Submission-Proof'],
 
     'exposed_headers' => [],
 

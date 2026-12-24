@@ -21,6 +21,30 @@ class SubmissionIdempotencyTest extends TestCase
         $this->seed();
     }
 
+    public function test_only_original_device_proof_recovers_tracking_after_lost_response(): void
+    {
+        $payload = [
+            'client_submission_id' => 'lost-response',
+            'nama_pelapor' => 'Pelapor Uji',
+            'wilayah' => 'Kalabahi (Alor)',
+            'lokasi_pasar' => 'Pasar Inpres',
+            'nama_komoditas' => 'Beras',
+            'harga_dilaporkan' => 17500,
+        ];
+        $headers = ['X-Submission-Proof' => bin2hex(random_bytes(32))];
+        $initial = $this->postJson('/api/v1/aduan', $payload, $headers)->assertCreated();
+        $this->postJson('/api/v1/aduan', $payload)->assertOk()->assertJsonMissingPath('tracking_token');
+        $this->postJson('/api/v1/aduan', $payload, ['X-Submission-Proof' => bin2hex(random_bytes(32))])
+            ->assertOk()->assertJsonMissingPath('tracking_token');
+        $retry = $this->postJson('/api/v1/aduan', $payload, $headers)->assertOk()
+            ->assertJsonPath('duplicate', true)
+            ->assertJsonPath('tracking_token', $initial->json('tracking_token'));
+        $this->getJson('/api/v1/aduan/track')->assertNotFound();
+        $this->getJson('/api/v1/aduan/track', ['Authorization' => 'Bearer '.$retry->json('tracking_token')])
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('kode_tiket', $initial->json('data.kode_tiket'));
+    }
+
     public function test_identical_resend_with_same_photo_returns_same_ticket_and_no_orphan_file(): void
     {
         Storage::fake('local');
