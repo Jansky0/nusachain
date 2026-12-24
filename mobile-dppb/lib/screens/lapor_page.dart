@@ -787,16 +787,20 @@ class _LaporPageState extends State<LaporPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (HET ${formatRupiah(aduan.hetAcuan)})',
-                        style: const TextStyle(
+                        aduan.hetAcuan != null
+                            ? 'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (${aduan.jenisHargaAcuan ?? 'HET'} ${formatRupiah(aduan.hetAcuan!)})'
+                            : 'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (Harga acuan belum tersedia)',
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.danger,
+                          color: aduan.hetAcuan != null
+                              ? AppTheme.danger
+                              : AppTheme.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Pelapor: ${aduan.namaPelapor} (${aduan.wilayah})',
+                        'Wilayah: ${aduan.wilayah}',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                       if (aduan.ringkasanPublik != null &&

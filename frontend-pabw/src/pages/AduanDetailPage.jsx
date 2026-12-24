@@ -177,7 +177,12 @@ export default function AduanDetailPage() {
     );
   }
 
-  const diff = Number(aduan.harga_dilaporkan) - Number(aduan.het_acuan);
+  const hasAcuan = aduan.het_acuan != null;
+  const diff = hasAcuan
+    ? Number(aduan.harga_dilaporkan) - Number(aduan.het_acuan)
+    : null;
+  const acuanType =
+    aduan.jenis_harga_acuan || aduan.komoditas?.jenis_harga_acuan || "HET";
   const histories = Array.isArray(aduan.status_histories)
     ? aduan.status_histories
     : [];
@@ -261,10 +266,10 @@ export default function AduanDetailPage() {
                 </div>
                 <div className="p-3.5">
                   <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                    {aduan.komoditas?.jenis_harga_acuan || "HET"} acuan
+                    {acuanType} acuan
                   </dt>
                   <dd className="text-lg font-semibold text-slate-900 mt-1">
-                    {formatRupiah(aduan.het_acuan)}
+                    {hasAcuan ? formatRupiah(aduan.het_acuan) : "Belum tersedia"}
                   </dd>
                 </div>
                 <div className="p-3.5">
@@ -273,26 +278,59 @@ export default function AduanDetailPage() {
                   </dt>
                   <dd
                     className={`text-lg font-semibold mt-1 ${
-                      diff > 0 ? "text-amber-700" : "text-emerald-700"
+                      diff == null
+                        ? "text-slate-500"
+                        : diff > 0
+                          ? "text-amber-700"
+                          : "text-emerald-700"
                     }`}
                   >
-                    {diff > 0 ? `+${formatRupiah(diff)}` : formatRupiah(diff)}
+                    {diff == null
+                      ? "—"
+                      : diff > 0
+                        ? `+${formatRupiah(diff)}`
+                        : formatRupiah(diff)}
                   </dd>
                 </div>
               </dl>
 
-              {aduan.komoditas && (
+              {(!hasAcuan ||
+                aduan.status_acuan === "Belum Tersedia" ||
+                aduan.status_acuan === "Ambigu") && (
+                <div className="px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  Harga acuan belum tersedia
+                  {aduan.status_acuan === "Ambigu"
+                    ? " (ditemukan lebih dari satu acuan aktif yang tumpang tindih)."
+                    : " untuk komoditas, wilayah, satuan, dan periode laporan ini."}{" "}
+                  Tidak ada kesimpulan otomatis pelanggaran.
+                </div>
+              )}
+
+              {(aduan.komoditas || aduan.dasar_regulasi_acuan || aduan.versi_acuan) && (
                 <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
-                  <span>
-                    Stok wilayah:{" "}
-                    <strong>
-                      {aduan.komoditas.stok_ton} ton ({aduan.komoditas.ketahanan_hari} hr ·{" "}
-                      {aduan.komoditas.status_stok})
-                    </strong>
-                  </span>
-                  {aduan.komoditas.nomor_sk_bapanas && (
+                  {aduan.komoditas && (
                     <span>
-                      Acuan: <strong>{aduan.komoditas.nomor_sk_bapanas}</strong>
+                      Stok wilayah:{" "}
+                      <strong>
+                        {aduan.komoditas.stok_ton} ton (
+                        {aduan.komoditas.ketahanan_hari} hr ·{" "}
+                        {aduan.komoditas.status_stok})
+                      </strong>
+                    </span>
+                  )}
+                  {(aduan.dasar_regulasi_acuan ||
+                    aduan.komoditas?.nomor_sk_bapanas) && (
+                    <span>
+                      Acuan snapshot:{" "}
+                      <strong>
+                        {aduan.dasar_regulasi_acuan ||
+                          aduan.komoditas?.nomor_sk_bapanas}
+                      </strong>
+                    </span>
+                  )}
+                  {aduan.versi_acuan && (
+                    <span>
+                      Versi: <strong>{aduan.versi_acuan}</strong>
                     </span>
                   )}
                 </div>

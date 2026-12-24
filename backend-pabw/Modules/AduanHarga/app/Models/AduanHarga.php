@@ -15,6 +15,8 @@ class AduanHarga extends Model
 
     protected $fillable = [
         'client_submission_id',
+        'tracking_token_hash',
+        'payload_hash',
         'user_id',
         'komoditas_id',
         'nama_pelapor',
@@ -24,12 +26,20 @@ class AduanHarga extends Model
         'wilayah',
         'lokasi_pasar',
         'nama_komoditas',
+        'satuan',
         'kategori_penyebab',
         'harga_dilaporkan',
         'het_acuan',
+        'jenis_harga_acuan',
+        'sumber_harga_acuan',
+        'dasar_regulasi_acuan',
+        'versi_acuan',
+        'status_acuan',
+        'reported_at',
         'keterangan',
         'foto_bukti',
         'nama_foto',
+        'foto_sha256',
         'status_verifikasi',
         'catatan_disposisi',
         'catatan_investigasi',
@@ -46,6 +56,9 @@ class AduanHarga extends Model
     protected $hidden = [
         'foto_bukti',
         'bukti_tindak_lanjut_path',
+        'tracking_token_hash',
+        'payload_hash',
+        'foto_sha256',
     ];
 
     protected $casts = [
@@ -55,6 +68,7 @@ class AduanHarga extends Model
         'het_acuan' => 'integer',
         'verified_by' => 'integer',
         'assigned_to' => 'integer',
+        'reported_at' => 'datetime',
         'verified_at' => 'datetime',
         'selesai_at' => 'datetime',
     ];
@@ -148,8 +162,12 @@ class AduanHarga extends Model
         return URL::temporarySignedRoute('api.aduan.bukti_tindak_lanjut', now()->addMinutes(30), $params);
     }
 
-    public function getSelisihHetAttribute(): int
+    public function getSelisihHetAttribute(): ?int
     {
+        if ($this->het_acuan === null) {
+            return null;
+        }
+
         return $this->harga_dilaporkan - $this->het_acuan;
     }
 }

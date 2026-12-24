@@ -5,6 +5,7 @@ namespace Modules\AduanHarga\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\BeritaLaporan;
 use App\Services\AuditLogger;
+use App\Services\ReferencePriceResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -87,38 +88,50 @@ class AduanHargaController extends Controller
 
     public function store(StoreAduanRequest $request): JsonResponse
     {
-        $data = $request->safe()->except('foto_bukti');
+        $raw = $request->safe()->except('foto_bukti');
         $user = $request->user();
 
-        $matchedKomoditas = null;
-        if (! empty($data['komoditas_id'])) {
-            $matchedKomoditas = KomoditasHarga::find($data['komoditas_id']);
-        } else {
-            $matchedKomoditas = KomoditasHarga::query()
-                ->where('wilayah', $data['wilayah'])
-                ->where('nama_komoditas', $data['nama_komoditas'])
-                ->first()
-                ?? KomoditasHarga::query()->where('wilayah', $data['wilayah'])->first()
-                ?? KomoditasHarga::query()->where('nama_komoditas', $data['nama_komoditas'])->first();
-            $data['komoditas_id'] = $matchedKomoditas?->id;
+        $resolver = app(ReferencePriceResolver::class);
+        $resolved = $resolver->resolve(
+            komoditasId: isset($raw['komoditas_id']) ? (int) $raw['komoditas_id'] : null,
+            wilayah: $raw['wilayah'],
+            namaKomoditas: $raw['nama_komoditas'],
+            satuan: $raw['satuan'] ?? null,
+            jenisAcuan: $raw['jenis_harga_acuan'] ?? null,
+            reportedAtRaw: $raw['reported_at'] ?? null,
+        );
+
+        if ($resolved['status'] === ReferencePriceResolver::STATUS_INVALID_KOMODITAS) {
+            return response()->json([
+                'message' => $resolved['error_message'] ?? 'ID komoditas tidak sesuai dengan data laporan.',
+                'errors' => [
+                    'komoditas_id' => [$resolved['error_message'] ?? 'komoditas_id tidak cocok.'],
+                ],
+            ], 422);
         }
 
-        $targetKawasan = $data['kawasan'] ?? $matchedKomoditas?->kawasan ?? $user?->scopedKawasan() ?? 'Kawasan Tengah';
+        $matchedKomoditas = $resolved['komoditas'];
+        $targetKawasan = $raw['kawasan'] ?? $matchedKomoditas?->kawasan ?? $user?->scopedKawasan() ?? 'Kawasan Tengah';
         $this->authorizeKawasan($request, $targetKawasan);
 
+        $data = collect($raw)->except(['het_acuan', 'reported_at', 'jenis_harga_acuan'])->toArray();
         $data['user_id'] = $user?->id;
+        $data['komoditas_id'] = $resolved['komoditas_id'];
         $data['kawasan'] = $targetKawasan;
         $data['provinsi'] = $data['provinsi'] ?? $matchedKomoditas?->provinsi;
+        $data['satuan'] = trim((string) ($raw['satuan'] ?? $matchedKomoditas?->satuan ?? 'kg')) ?: 'kg';
+        $data['reported_at'] = $resolved['reported_at'];
         if (blank($data['nama_pelapor'] ?? null)) {
             $data['nama_pelapor'] = $user?->name ?? 'Petugas Disperindag';
         }
-        if ($matchedKomoditas) {
-            $data['het_acuan'] = (int) $matchedKomoditas->het_resmi;
-        } elseif (empty($data['het_acuan'])) {
-            return response()->json([
-                'message' => 'HET acuan wajib diisi jika komoditas belum terdaftar di master.',
-            ], 422);
-        }
+
+        // Otoritatif: abaikan het_acuan klien; simpan snapshot versi acuan resmi
+        $data['het_acuan'] = $resolved['het_acuan'];
+        $data['jenis_harga_acuan'] = $resolved['jenis_harga_acuan'];
+        $data['sumber_harga_acuan'] = $resolved['sumber_harga_acuan'];
+        $data['dasar_regulasi_acuan'] = $resolved['dasar_regulasi_acuan'];
+        $data['versi_acuan'] = $resolved['versi_acuan'];
+        $data['status_acuan'] = $resolved['status'];
 
         if (empty($data['status_verifikasi'])) {
             $data['status_verifikasi'] = 'Menunggu Verifikasi';
@@ -154,6 +167,7 @@ class AduanHargaController extends Controller
         AuditLogger::log($request, 'aduan.created', 'AduanHarga', $aduan->id, $aduan->kawasan, [
             'kode_tiket' => $aduan->kode_tiket,
             'status' => $aduan->status_verifikasi,
+            'status_acuan' => $aduan->status_acuan,
         ]);
 
         return response()->json($aduan->load(['user:id,name,email,role', 'verifier:id,name,role', 'assignee:id,name,role,wilayah_kerja']), 201);
@@ -174,14 +188,17 @@ class AduanHargaController extends Controller
         if (array_key_exists('nama_komoditas', $data) && empty($data['komoditas_id'])) {
             $targetWilayah = $data['wilayah'] ?? $aduan->wilayah;
             $matchedKomoditas = KomoditasHarga::query()
-                ->where('wilayah', $targetWilayah)
-                ->where('nama_komoditas', $data['nama_komoditas'])
-                ->first()
-                ?? KomoditasHarga::query()->where('nama_komoditas', $data['nama_komoditas'])->first();
-            $data['komoditas_id'] = $matchedKomoditas?->id;
-            $data['kawasan'] = $data['kawasan'] ?? $matchedKomoditas?->kawasan ?? $aduan->kawasan;
-            $data['provinsi'] = $data['provinsi'] ?? $matchedKomoditas?->provinsi ?? $aduan->provinsi;
+                ->whereRaw('LOWER(TRIM(wilayah)) = ?', [mb_strtolower(trim((string) $targetWilayah))])
+                ->whereRaw('LOWER(TRIM(nama_komoditas)) = ?', [mb_strtolower(trim((string) $data['nama_komoditas']))])
+                ->first();
+            if ($matchedKomoditas) {
+                $data['komoditas_id'] = $matchedKomoditas->id;
+                $data['kawasan'] = $data['kawasan'] ?? $matchedKomoditas->kawasan ?? $aduan->kawasan;
+                $data['provinsi'] = $data['provinsi'] ?? $matchedKomoditas->provinsi ?? $aduan->provinsi;
+            }
         }
+        // Jangan pernah menimpa snapshot het_acuan historis pada laporan yang sudah tercatat
+        unset($data['het_acuan']);
 
         $newStatus = $data['status_verifikasi'] ?? $oldStatus;
         $allowedNext = self::ALLOWED_TRANSITIONS[$oldStatus] ?? AduanHarga::STATUS_LIST;
@@ -245,13 +262,17 @@ class AduanHargaController extends Controller
                     ?: $updated->catatan_disposisi
                     ?: "Aduan warga {$updated->kode_tiket} telah diperbarui ke status {$updated->status_verifikasi}.";
 
+                $acuanText = $updated->het_acuan !== null
+                    ? ($updated->jenis_harga_acuan ?: 'HET').' Rp '.number_format($updated->het_acuan, 0, ',', '.')
+                    : 'Harga acuan belum tersedia';
+
                 BeritaLaporan::create([
                     'judul' => "Tindak Lanjut Tiket {$updated->kode_tiket}: {$updated->nama_komoditas} di {$updated->lokasi_pasar}",
                     'kategori' => 'Tindak Lanjut',
                     'kawasan' => $updated->kawasan ?? 'Kawasan Tengah',
                     'wilayah' => $updated->wilayah,
                     'ringkasan' => $summaryText,
-                    'isi_lengkap' => $summaryText.' Harga temuan: Rp '.number_format($updated->harga_dilaporkan, 0, ',', '.').' dibanding harga acuan Rp '.number_format($updated->het_acuan, 0, ',', '.').'.',
+                    'isi_lengkap' => $summaryText.' Harga temuan: Rp '.number_format($updated->harga_dilaporkan, 0, ',', '.')." dibanding harga acuan {$acuanText}.",
                     'dampak_sebelum' => 'Rp '.number_format($updated->harga_dilaporkan, 0, ',', '.'),
                     'dampak_sesudah' => $updated->status_verifikasi,
                     'jumlah_aduan_terkait' => 1,

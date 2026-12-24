@@ -188,7 +188,10 @@ class AduanHarga {
   final String namaKomoditas;
   final String? kategoriPenyebab;
   final int hargaDilaporkan;
-  final int hetAcuan;
+  final int? hetAcuan;
+  final String? jenisHargaAcuan;
+  final String statusAcuan;
+  final String satuan;
   final String? keterangan;
   final String? ringkasanPublik;
   final String? fotoUrl;
@@ -208,7 +211,10 @@ class AduanHarga {
     required this.namaKomoditas,
     this.kategoriPenyebab,
     required this.hargaDilaporkan,
-    required this.hetAcuan,
+    this.hetAcuan,
+    this.jenisHargaAcuan,
+    this.statusAcuan = 'Tersedia',
+    this.satuan = 'kg',
     this.keterangan,
     this.ringkasanPublik,
     this.fotoUrl,
@@ -217,16 +223,18 @@ class AduanHarga {
     required this.statusVerifikasi,
   }) : kodeTiket = kodeTiket ?? '#NC-$id';
 
-  int get selisihHet => hargaDilaporkan - hetAcuan;
+  int? get selisihHet => hetAcuan == null ? null : (hargaDilaporkan - hetAcuan!);
 
   factory AduanHarga.fromJson(Map<String, dynamic> json) {
     final id = (json['id'] as num?)?.toInt() ?? 0;
     final fotoUrl = _nonEmpty(json['foto_url']);
     final hasFoto = (json['has_foto'] as bool?) ?? (fotoUrl != null);
+    final rawHet = json['het_acuan'];
+    final parsedHet = rawHet is num ? rawHet.toInt() : null;
     return AduanHarga(
       id: id,
       kodeTiket: _nonEmpty(json['kode_tiket']) ?? '#NC-$id',
-      namaPelapor: json['nama_pelapor']?.toString() ?? '-',
+      namaPelapor: _nonEmpty(json['nama_pelapor']) ?? 'Pelapor Warga',
       noTeleponPelapor: _nonEmpty(json['no_telepon_pelapor']),
       kawasan: _nonEmpty(json['kawasan']) ?? 'Kawasan Tengah',
       provinsi: _nonEmpty(json['provinsi']),
@@ -235,7 +243,11 @@ class AduanHarga {
       namaKomoditas: json['nama_komoditas']?.toString() ?? '-',
       kategoriPenyebab: _nonEmpty(json['kategori_penyebab']),
       hargaDilaporkan: (json['harga_dilaporkan'] as num?)?.toInt() ?? 0,
-      hetAcuan: (json['het_acuan'] as num?)?.toInt() ?? 0,
+      hetAcuan: parsedHet,
+      jenisHargaAcuan: _nonEmpty(json['jenis_harga_acuan']),
+      statusAcuan: _nonEmpty(json['status_acuan']) ??
+          (parsedHet != null ? 'Tersedia' : 'Belum Tersedia'),
+      satuan: _nonEmpty(json['satuan']) ?? 'kg',
       keterangan: _nonEmpty(json['keterangan']),
       ringkasanPublik: _nonEmpty(json['ringkasan_publik']),
       fotoUrl: fotoUrl,
@@ -258,8 +270,8 @@ class AduanHarga {
       'wilayah': wilayah,
       'lokasi_pasar': lokasiPasar,
       'nama_komoditas': namaKomoditas,
+      'satuan': satuan,
       'harga_dilaporkan': hargaDilaporkan,
-      'het_acuan': hetAcuan,
       'keterangan': keterangan,
     };
   }
