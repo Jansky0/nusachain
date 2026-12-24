@@ -28,6 +28,7 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: touch database/database.sqlite
       - run: php artisan test
+      - run: DB_CONNECTION=sqlite php ../scripts/verify_parallel_concurrency.php
 
   backend-mysql:
     name: Backend (MySQL 8.4 Upgrade, Restore & Concurrency)
@@ -37,7 +38,6 @@ jobs:
         image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: ci_root_password
-          MYSQL_DATABASE: nusachain_upgrade_test
         ports:
           - 3306:3306
         options: >-
@@ -57,23 +57,26 @@ jobs:
           composer install --no-interaction --prefer-dist
           cp .env.example .env
           php artisan key:generate
+      - name: Provision scoped test account on disposable runner
+        run: |
+          MYSQL_PWD=ci_root_password mysql -h127.0.0.1 -uroot <<'SQL'
+          CREATE USER 'nc_test'@'%' IDENTIFIED BY 'ci_test_only';
+          GRANT ALL ON `nctest%`.* TO 'nc_test'@'%';
+          SQL
       - name: Verify MySQL baseline upgrade, backup, restore, and rollback
         env:
           MYSQL_HOST: 127.0.0.1
           MYSQL_PORT: 3306
-          MYSQL_DATABASE: nusachain_upgrade_test
-          MYSQL_RESTORE_DATABASE: nusachain_restore_test
-          MYSQL_USERNAME: root
-          MYSQL_PASSWORD: ci_root_password
+          MYSQL_USERNAME: nc_test
+          MYSQL_PASSWORD: ci_test_only
         run: bash scripts/verify_mysql_upgrade_and_restore.sh
       - name: Verify real multi-process parallel concurrency on MySQL
         env:
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: 3306
-          DB_DATABASE: nusachain_upgrade_test
-          DB_USERNAME: root
-          DB_PASSWORD: ci_root_password
+          DB_USERNAME: nc_test
+          DB_PASSWORD: ci_test_only
         run: php scripts/verify_parallel_concurrency.php
 
   frontend-and-e2e:
@@ -97,7 +100,7 @@ jobs:
           cp .env.example .env
           php artisan key:generate
           touch /tmp/nc_ci_e2e.sqlite
-          DB_CONNECTION=sqlite DB_DATABASE=/tmp/nc_ci_e2e.sqlite php artisan migrate:fresh --force --seed
+          DB_CONNECTION=sqlite DB_DATABASE=/tmp/nc_ci_e2e.sqlite php artisan migrate --force --seed
       - name: Frontend audit, lint & production build
         working-directory: frontend-pabw
         env:
@@ -107,6 +110,9 @@ jobs:
           npm audit --audit-level=high
           npm run lint
           npm run build
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
       - name: Install Playwright Chromium & run E2E + visual regression
         run: |
           npm install --no-save playwright
@@ -118,6 +124,9 @@ jobs:
           trap "kill $API_PID $WEB_PID 2>/dev/null || true" EXIT
           sleep 4
           API_URL=http://127.0.0.1:8011 WEB_URL=http://127.0.0.1:4173 node scripts/e2e_web_playwright.mjs
+          cd mobile-dppb
+          flutter pub get
+          flutter test --dart-define=TEST_API_URL=http://127.0.0.1:8011/api/v1 --dart-define=TEST_WEB_URL=http://127.0.0.1:4173 test/live_delivery_test.dart
       - name: Upload sanitized E2E screenshots
         if: always()
         uses: actions/upload-artifact@v4
