@@ -3,8 +3,17 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/nusachain_models.dart';
 import 'local_prefs_service.dart';
+import 'offline_attachment_store.dart';
 
 class ApiService extends ChangeNotifier {
+  static const List<Duration> _retryBackoffs = [
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+    Duration(minutes: 5),
+    Duration(minutes: 10),
+    Duration(minutes: 20),
+  ];
+
   String _baseUrl;
   bool isOffline = false;
   bool isLoading = false;
@@ -12,6 +21,7 @@ class ApiService extends ChangeNotifier {
   bool hasCachedData = false;
   String? lastError;
   DateTime? lastSyncedAt;
+  final Map<String, DateTime> lastSyncedBySource = {};
   String? activeKawasan;
 
   DashboardSummary? summary;
@@ -50,6 +60,7 @@ class ApiService extends ChangeNotifier {
     }
     await _loadCacheFromDisk();
     await _loadQueueFromDisk();
+    await _migrateLegacyBase64Queue();
     notifyListeners();
     return savedKawasan;
   }
@@ -65,6 +76,40 @@ class ApiService extends ChangeNotifier {
     );
   }
 
+  /// Safely migrate legacy Base64 photos in SharedPreferences into private files.
+  /// Clears Base64 ONLY after file copy size is verified.
+  Future<void> _migrateLegacyBase64Queue() async {
+    if (kIsWeb || pendingQueue.isEmpty) return;
+    var changed = false;
+    final updated = <OfflineAduanItem>[];
+
+    for (final item in pendingQueue) {
+      if (item.fotoPath == null && item.fotoBase64 != null && item.fotoBase64!.isNotEmpty) {
+        try {
+          final bytes = base64Decode(item.fotoBase64!);
+          final savedPath = await OfflineAttachmentStore.saveBytes(
+            item.clientSubmissionId,
+            _sanitizePhotoFilename(item.fotoNama),
+            bytes,
+          );
+          if (savedPath != null) {
+            updated.add(item.copyWith(fotoPath: savedPath, clearBase64: true));
+            changed = true;
+            continue;
+          }
+        } catch (_) {
+          // Keep original entry intact so data is never lost.
+        }
+      }
+      updated.add(item);
+    }
+
+    if (changed) {
+      pendingQueue = updated;
+      await _saveQueueToDisk();
+    }
+  }
+
   Future<bool> _loadCacheFromDisk() async {
     final sRaw = await LocalPrefsService.ambilCache('summary');
     final kRaw = await LocalPrefsService.ambilCache('logistik');
@@ -72,6 +117,11 @@ class ApiService extends ChangeNotifier {
     final aRaw = await LocalPrefsService.ambilCache('aduan');
     final bRaw = await LocalPrefsService.ambilCache('berita');
     lastSyncedAt = await LocalPrefsService.ambilLastSyncedAt();
+
+    for (final src in ['summary', 'logistik', 'komoditas', 'aduan', 'berita']) {
+      final ts = await LocalPrefsService.ambilLastSyncedSource(src);
+      if (ts != null) lastSyncedBySource[src] = ts;
+    }
 
     var loadedAny = false;
     try {
@@ -138,6 +188,7 @@ class ApiService extends ChangeNotifier {
 
     try {
       await _loadQueueFromDisk();
+      await _migrateLegacyBase64Queue();
       var loaded = await _fetchFrom(_baseUrl, query);
       if (!loaded &&
           !kReleaseMode &&
@@ -201,18 +252,25 @@ class ApiService extends ChangeNotifier {
             .map((e) => BeritaLaporan.fromJson(e as Map<String, dynamic>))
             .toList();
 
+        final now = DateTime.now();
         await Future.wait([
           LocalPrefsService.simpanCache('summary', responses[0].body),
           LocalPrefsService.simpanCache('logistik', responses[1].body),
           LocalPrefsService.simpanCache('komoditas', responses[2].body),
           LocalPrefsService.simpanCache('aduan', responses[3].body),
           LocalPrefsService.simpanCache('berita', responses[4].body),
+          LocalPrefsService.simpanLastSyncedAt(now),
+          LocalPrefsService.simpanLastSyncedSource('summary', now),
+          LocalPrefsService.simpanLastSyncedSource('logistik', now),
+          LocalPrefsService.simpanLastSyncedSource('komoditas', now),
+          LocalPrefsService.simpanLastSyncedSource('aduan', now),
+          LocalPrefsService.simpanLastSyncedSource('berita', now),
         ]);
 
-        final now = DateTime.now();
         lastSyncedAt = now;
-        await LocalPrefsService.simpanLastSyncedAt(now);
-
+        for (final src in ['summary', 'logistik', 'komoditas', 'aduan', 'berita']) {
+          lastSyncedBySource[src] = now;
+        }
         hasCachedData = true;
         isOffline = false;
         lastError = null;
@@ -255,7 +313,9 @@ class ApiService extends ChangeNotifier {
         lastError = null;
         final now = DateTime.now();
         lastSyncedAt = now;
+        lastSyncedBySource['logistik'] = now;
         await LocalPrefsService.simpanCache('logistik', response.body);
+        await LocalPrefsService.simpanLastSyncedSource('logistik', now);
         await LocalPrefsService.simpanLastSyncedAt(now);
         hasCachedData = true;
         return list;
@@ -298,6 +358,7 @@ class ApiService extends ChangeNotifier {
             ? noTeleponPelapor.trim()
             : null;
     final cleanFotoNama = _sanitizePhotoFilename(fotoNama);
+    final hasPhoto = fotoBytes != null && fotoBytes.isNotEmpty;
     final submissionId =
         'nc-${DateTime.now().microsecondsSinceEpoch}-${lokasiPasar.hashCode.abs()}';
 
@@ -312,55 +373,105 @@ class ApiService extends ChangeNotifier {
       hargaDilaporkan: hargaDilaporkan,
       hetAcuan: hetAcuan,
       keterangan: keterangan,
-      namaFoto: fotoBytes != null && fotoBytes.isNotEmpty ? cleanFotoNama : null,
-      hasFoto: fotoBytes != null && fotoBytes.isNotEmpty,
+      namaFoto: hasPhoto ? cleanFotoNama : null,
+      hasFoto: hasPhoto,
       statusVerifikasi: 'Menunggu Verifikasi',
     );
 
-    final payload = aduanDraft.toJson(clientSubmissionId: submissionId);
-    final sent = await _sendAduanPayload(
+    final payload = {
+      ...aduanDraft.toJson(clientSubmissionId: submissionId),
+      'reported_at': DateTime.now().toIso8601String(),
+    };
+
+    final result = await _sendAduanPayload(
       payload: payload,
       fotoBytes: fotoBytes,
       fotoNama: cleanFotoNama,
     );
 
-    if (sent) {
+    if (result.ok) {
       lastError = null;
       await refreshAll();
       return true;
     }
 
-    // Persist to offline queue so report & attachment are never lost!
+    // Store photo privately on disk (non-web), falling back to base64 only on Web.
+    String? savedFotoPath;
+    String? fallbackBase64;
+    if (hasPhoto) {
+      savedFotoPath = await OfflineAttachmentStore.saveBytes(
+        submissionId,
+        cleanFotoNama,
+        fotoBytes,
+      );
+      if (savedFotoPath == null) {
+        fallbackBase64 = base64Encode(fotoBytes);
+      }
+    }
+
     final queuedItem = OfflineAduanItem(
       clientSubmissionId: submissionId,
       payload: payload,
-      fotoBase64: (fotoBytes != null && fotoBytes.isNotEmpty)
-          ? base64Encode(fotoBytes)
-          : null,
-      fotoNama: (fotoBytes != null && fotoBytes.isNotEmpty) ? cleanFotoNama : null,
-      status: 'Menunggu Pengiriman',
-      lastError: 'Koneksi tidak tersedia. Laporan akan dikirim ulang saat online.',
+      fotoPath: savedFotoPath,
+      fotoBase64: fallbackBase64,
+      fotoNama: hasPhoto ? cleanFotoNama : null,
+      status: result.validationRejected ? 'Ditolak Validasi' : 'Menunggu Pengiriman',
+      lastError: result.validationRejected
+          ? 'Data ditolak server (kode ${result.statusCode}). Perbaiki lalu kirim ulang.'
+          : 'Koneksi tidak tersedia. Laporan disimpan aman di perangkat.',
+      retryCount: result.validationRejected ? 5 : 0,
+      nextRetryAtIso: DateTime.now().add(_retryBackoffs.first).toIso8601String(),
       createdAtIso: DateTime.now().toIso8601String(),
     );
     pendingQueue.insert(0, queuedItem);
     await _saveQueueToDisk();
-    isOffline = true;
-    lastError = 'Laporan tersimpan di antrean perangkat dan siap dikirim ulang.';
+    isOffline = !result.validationRejected;
+    lastError = queuedItem.lastError;
     notifyListeners();
     return false;
   }
 
-  Future<int> syncPendingAduans() async {
+  Future<void> cancelQueuedAduan(String clientSubmissionId) async {
+    final idx = pendingQueue.indexWhere((e) => e.clientSubmissionId == clientSubmissionId);
+    if (idx < 0) return;
+    final target = pendingQueue[idx];
+    await OfflineAttachmentStore.deleteFile(target.fotoPath);
+    pendingQueue.removeAt(idx);
+    await _saveQueueToDisk();
+    notifyListeners();
+  }
+
+  Future<int> syncPendingAduans({bool forceManual = false}) async {
     if (isSyncingQueue || pendingQueue.isEmpty) return 0;
     isSyncingQueue = true;
     notifyListeners();
 
     var syncedCount = 0;
     final remaining = <OfflineAduanItem>[];
+    final now = DateTime.now();
 
     for (final item in pendingQueue) {
+      if (!forceManual && item.status == 'Ditolak Validasi') {
+        remaining.add(item);
+        continue;
+      }
+      if (!forceManual && item.retryCount >= _retryBackoffs.length) {
+        remaining.add(item);
+        continue;
+      }
+      if (!forceManual && item.nextRetryAtIso != null) {
+        final nextAt = DateTime.tryParse(item.nextRetryAtIso!);
+        if (nextAt != null && now.isBefore(nextAt)) {
+          remaining.add(item);
+          continue;
+        }
+      }
+
       Uint8List? bytes;
-      if (item.fotoBase64 != null && item.fotoBase64!.isNotEmpty) {
+      if (item.fotoPath != null && item.fotoPath!.isNotEmpty) {
+        bytes = await OfflineAttachmentStore.readBytes(item.fotoPath!);
+      }
+      if (bytes == null && item.fotoBase64 != null && item.fotoBase64!.isNotEmpty) {
         try {
           bytes = base64Decode(item.fotoBase64!);
         } catch (_) {
@@ -368,19 +479,32 @@ class ApiService extends ChangeNotifier {
         }
       }
 
-      final ok = await _sendAduanPayload(
+      final result = await _sendAduanPayload(
         payload: item.payload,
         fotoBytes: bytes,
         fotoNama: item.fotoNama,
       );
 
-      if (ok) {
+      if (result.ok) {
+        await OfflineAttachmentStore.deleteFile(item.fotoPath);
         syncedCount++;
+      } else if (result.validationRejected) {
+        remaining.add(
+          item.copyWith(
+            status: 'Ditolak Validasi',
+            retryCount: _retryBackoffs.length,
+            lastError: 'Ditolak server (kode ${result.statusCode}). Perlu perbaikan atau pembatalan.',
+          ),
+        );
       } else {
+        final nextCount = item.retryCount + 1;
+        final delayIdx = nextCount.clamp(1, _retryBackoffs.length) - 1;
         remaining.add(
           item.copyWith(
             status: 'Gagal Dikirim',
-            lastError: 'Belum terkirim. Pastikan internet aktif lalu tekan Kirim Ulang.',
+            retryCount: nextCount,
+            nextRetryAtIso: now.add(_retryBackoffs[delayIdx]).toIso8601String(),
+            lastError: 'Gagal terkirim (percobaan $nextCount/${_retryBackoffs.length}).',
           ),
         );
       }
@@ -393,7 +517,7 @@ class ApiService extends ChangeNotifier {
     return syncedCount;
   }
 
-  Future<bool> _sendAduanPayload({
+  Future<({bool ok, bool validationRejected, int statusCode})> _sendAduanPayload({
     required Map<String, dynamic> payload,
     Uint8List? fotoBytes,
     String? fotoNama,
@@ -434,9 +558,15 @@ class ApiService extends ChangeNotifier {
         statusCode = response.statusCode;
       }
 
-      return statusCode == 201 || statusCode == 200;
+      if (statusCode == 201 || statusCode == 200) {
+        return (ok: true, validationRejected: false, statusCode: statusCode);
+      }
+      if (statusCode == 422 || statusCode == 409) {
+        return (ok: false, validationRejected: true, statusCode: statusCode);
+      }
+      return (ok: false, validationRejected: false, statusCode: statusCode);
     } catch (_) {
-      return false;
+      return (ok: false, validationRejected: false, statusCode: 0);
     }
   }
 

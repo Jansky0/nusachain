@@ -668,7 +668,7 @@ class _LaporPageState extends State<LaporPage> {
                   onPressed: widget.api.isSyncingQueue
                       ? null
                       : () async {
-                          await widget.api.syncPendingAduans();
+                          await widget.api.syncPendingAduans(forceManual: true);
                         },
                   icon: const Icon(Icons.sync, size: 16),
                   label: Text(widget.api.isSyncingQueue ? 'Mengirim...' : 'Kirim Ulang'),
@@ -694,7 +694,7 @@ class _LaporPageState extends State<LaporPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: item.status == 'Gagal Dikirim'
+                              color: item.status == 'Gagal Dikirim' || item.status == 'Ditolak Validasi'
                                   ? AppTheme.dangerSoft
                                   : AppTheme.warningSoft,
                               borderRadius: BorderRadius.circular(20),
@@ -704,7 +704,7 @@ class _LaporPageState extends State<LaporPage> {
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
-                                color: item.status == 'Gagal Dikirim'
+                                color: item.status == 'Gagal Dikirim' || item.status == 'Ditolak Validasi'
                                     ? AppTheme.danger
                                     : AppTheme.warning,
                               ),
@@ -724,6 +724,20 @@ class _LaporPageState extends State<LaporPage> {
                           style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
                         ),
                       ],
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () =>
+                              widget.api.cancelQueuedAduan(item.clientSubmissionId),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.danger,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            minimumSize: Size.zero,
+                          ),
+                          child: const Text('Batalkan & Hapus Lokal', style: TextStyle(fontSize: 11.5)),
+                        ),
+                      ),
                     ],
                   ),
                 ),

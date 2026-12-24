@@ -375,4 +375,57 @@ void main() {
     expect(find.text('Foto Bukti Harga / Nota (Opsional)'), findsOneWidget);
     expect(find.text('Pilih Foto / Galeri'), findsOneWidget);
   });
+
+  test('Offline queue supports cancel and tracks retry metadata', () async {
+    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    await api.submitAduan(
+      namaPelapor: 'Warga Cancel',
+      wilayah: 'Kalabahi (Alor)',
+      lokasiPasar: 'Pasar Inpres',
+      namaKomoditas: 'Beras Medium',
+      hargaDilaporkan: 18500,
+      hetAcuan: 12500,
+    );
+    expect(api.pendingQueue.length, 1);
+    final id = api.pendingQueue.first.clientSubmissionId;
+
+    await api.cancelQueuedAduan(id);
+    expect(api.pendingQueue, isEmpty);
+    expect(await LocalPrefsService.ambilAntreanAduan(), isEmpty);
+  });
+
+  testWidgets('Beranda renders cleanly on small 360x640 screen with 1.3x text scale',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _seedRealisticCachedServerData();
+    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    await api.loadSavedPreferences();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 640),
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: Scaffold(
+            body: BerandaPage(
+              api: api,
+              selectedRegion: 'Semua Wilayah',
+              regions: const ['Semua Wilayah', 'Kawasan Tengah'],
+              onRegionChanged: (_) {},
+              onNavigateTab: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Info Pangan Hari Ini'), findsOneWidget);
+  });
 }

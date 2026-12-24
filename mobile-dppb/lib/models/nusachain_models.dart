@@ -268,33 +268,47 @@ class AduanHarga {
 class OfflineAduanItem {
   final String clientSubmissionId;
   final Map<String, dynamic> payload;
-  final String? fotoBase64;
+  final String? fotoPath;
+  final String? fotoBase64; // legacy fallback (web only or before migration)
   final String? fotoNama;
-  final String status; // 'Tersimpan Lokal' | 'Menunggu Pengiriman' | 'Gagal Dikirim'
+  final String status; // 'Tersimpan Lokal' | 'Menunggu Pengiriman' | 'Gagal Dikirim' | 'Ditolak Validasi'
   final String? lastError;
+  final int retryCount;
+  final String? nextRetryAtIso;
   final String createdAtIso;
 
   const OfflineAduanItem({
     required this.clientSubmissionId,
     required this.payload,
+    this.fotoPath,
     this.fotoBase64,
     this.fotoNama,
     required this.status,
     this.lastError,
+    this.retryCount = 0,
+    this.nextRetryAtIso,
     required this.createdAtIso,
   });
 
   OfflineAduanItem copyWith({
+    String? fotoPath,
+    String? fotoBase64,
+    bool clearBase64 = false,
     String? status,
     String? lastError,
+    int? retryCount,
+    String? nextRetryAtIso,
   }) {
     return OfflineAduanItem(
       clientSubmissionId: clientSubmissionId,
       payload: payload,
-      fotoBase64: fotoBase64,
+      fotoPath: fotoPath ?? this.fotoPath,
+      fotoBase64: clearBase64 ? null : (fotoBase64 ?? this.fotoBase64),
       fotoNama: fotoNama,
       status: status ?? this.status,
       lastError: lastError,
+      retryCount: retryCount ?? this.retryCount,
+      nextRetryAtIso: nextRetryAtIso ?? this.nextRetryAtIso,
       createdAtIso: createdAtIso,
     );
   }
@@ -302,10 +316,13 @@ class OfflineAduanItem {
   Map<String, dynamic> toStorageJson() => {
         'client_submission_id': clientSubmissionId,
         'payload': payload,
+        'foto_path': fotoPath,
         'foto_base64': fotoBase64,
         'foto_nama': fotoNama,
         'status': status,
         'last_error': lastError,
+        'retry_count': retryCount,
+        'next_retry_at_iso': nextRetryAtIso,
         'created_at_iso': createdAtIso,
       };
 
@@ -315,10 +332,13 @@ class OfflineAduanItem {
       payload: Map<String, dynamic>.from(
         (json['payload'] as Map?) ?? const {},
       ),
+      fotoPath: _nonEmpty(json['foto_path']),
       fotoBase64: _nonEmpty(json['foto_base64']),
       fotoNama: _nonEmpty(json['foto_nama']),
       status: _nonEmpty(json['status']) ?? 'Tersimpan Lokal',
       lastError: _nonEmpty(json['last_error']),
+      retryCount: (json['retry_count'] as num?)?.toInt() ?? 0,
+      nextRetryAtIso: _nonEmpty(json['next_retry_at_iso']),
       createdAtIso: json['created_at_iso']?.toString() ?? DateTime.now().toIso8601String(),
     );
   }

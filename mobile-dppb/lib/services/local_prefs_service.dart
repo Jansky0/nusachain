@@ -129,6 +129,23 @@ class LocalPrefsService {
     }
   }
 
+  static Future<void> simpanLastSyncedSource(String source, DateTime dt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_synced_$source', dt.toIso8601String());
+    } catch (_) {}
+  }
+
+  static Future<DateTime?> ambilLastSyncedSource(String source) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('last_synced_$source');
+      return raw == null ? null : DateTime.tryParse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // --- Persistent offline complaint queue ---
   static Future<void> simpanAntreanAduan(List<Map<String, dynamic>> items) async {
     try {

@@ -83,6 +83,7 @@ class BerandaPage extends StatelessWidget {
                               child: DropdownButton<String>(
                                 value: selectedRegion,
                                 isDense: true,
+                                isExpanded: true,
                                 dropdownColor: AppTheme.primaryDark,
                                 icon: const Icon(
                                   Icons.keyboard_arrow_down,
@@ -98,7 +99,7 @@ class BerandaPage extends StatelessWidget {
                                     .map(
                                       (r) => DropdownMenuItem(
                                         value: r,
-                                        child: Text(r),
+                                        child: Text(r, overflow: TextOverflow.ellipsis),
                                       ),
                                     )
                                     .toList(),
@@ -278,21 +279,26 @@ class BerandaPage extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Info Pengiriman Terdekat',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
+                      const Expanded(
+                        child: Text(
+                          'Info Pengiriman Terdekat',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       GestureDetector(
                         onTap: () => onNavigateTab(1),
                         child: const Text(
                           'Semua Jadwal →',
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.primary,
                           ),
                         ),
@@ -332,7 +338,9 @@ class BerandaPage extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            _StatusBadge(status: featuredVessel.statusPelayaran),
+                            Flexible(
+                              child: _StatusBadge(status: featuredVessel.statusPelayaran),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -357,19 +365,29 @@ class BerandaPage extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Perkiraan tiba: ${featuredVessel.etaTiba}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textPrimary,
+                            Expanded(
+                              child: Text(
+                                'Perkiraan tiba: ${featuredVessel.etaTiba}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimary,
+                                ),
                               ),
                             ),
-                            Text(
-                              featuredVessel.kawasan,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.textSecondary,
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                featuredVessel.kawasan,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppTheme.textSecondary,
+                                ),
                               ),
                             ),
                           ],
@@ -384,20 +402,25 @@ class BerandaPage extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Info Pangan Hari Ini',
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                    const Expanded(
+                      child: Text(
+                        'Info Pangan Hari Ini',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     GestureDetector(
                       onTap: () => onNavigateTab(2),
                       child: const Text(
                         'Lihat Semua →',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.primary,
                         ),
@@ -505,12 +528,16 @@ class BerandaPage extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Berita & Hasil Laporan',
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary,
+                    const Expanded(
+                      child: Text(
+                        'Berita & Hasil Laporan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
                       ),
                     ),
                     TextButton(
