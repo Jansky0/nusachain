@@ -124,6 +124,8 @@ class AduanHarga {
   final int hargaDilaporkan;
   final int hetAcuan;
   final String? keterangan;
+  final String? fotoUrl;
+  final String? namaFoto;
   final String statusVerifikasi;
 
   const AduanHarga({
@@ -139,6 +141,8 @@ class AduanHarga {
     required this.hargaDilaporkan,
     required this.hetAcuan,
     this.keterangan,
+    this.fotoUrl,
+    this.namaFoto,
     required this.statusVerifikasi,
   }) : kodeTiket = kodeTiket ?? '#NC-$id';
 
@@ -159,6 +163,8 @@ class AduanHarga {
       hargaDilaporkan: (json['harga_dilaporkan'] as num?)?.toInt() ?? 0,
       hetAcuan: (json['het_acuan'] as num?)?.toInt() ?? 0,
       keterangan: _nonEmpty(json['keterangan']),
+      fotoUrl: _nonEmpty(json['foto_url']),
+      namaFoto: _nonEmpty(json['nama_foto']),
       statusVerifikasi: json['status_verifikasi']?.toString() ?? 'Menunggu Verifikasi',
     );
   }

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/nusachain_models.dart';
 import '../services/api_service.dart';
 import '../services/local_prefs_service.dart';
@@ -39,7 +41,10 @@ class _LaporPageState extends State<LaporPage> {
   final _hetController = TextEditingController(text: '12500');
   final _keteranganController = TextEditingController();
 
+  final _picker = ImagePicker();
   String _selectedKomoditas = 'Beras Medium';
+  Uint8List? _fotoBytes;
+  String? _fotoNama;
   bool _submitting = false;
 
   static const Map<String, ({int het, IconData icon})> _komoditasCatalog = {
@@ -120,6 +125,41 @@ class _LaporPageState extends State<LaporPage> {
     setState(() {});
   }
 
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 82,
+      );
+      if (picked == null) return;
+
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ukuran foto maksimal 5 MB. Silakan pilih foto lain.'),
+          ),
+        );
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _fotoBytes = bytes;
+        _fotoNama = picked.name;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tidak dapat membuka kamera atau galeri pada perangkat ini.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -148,10 +188,16 @@ class _LaporPageState extends State<LaporPage> {
       keterangan: _keteranganController.text.trim().isEmpty
           ? null
           : _keteranganController.text.trim(),
+      fotoBytes: _fotoBytes,
+      fotoNama: _fotoNama,
     );
 
     if (!mounted) return;
-    setState(() => _submitting = false);
+    setState(() {
+      _submitting = false;
+      _fotoBytes = null;
+      _fotoNama = null;
+    });
 
     _pasarController.clear();
     _hargaController.clear();
@@ -482,6 +528,111 @@ class _LaporPageState extends State<LaporPage> {
                       hintText: 'Contoh: Stok beras di pasar menipis karena kapal telat...',
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Foto Bukti Harga / Nota (Opsional)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  if (_fotoBytes != null)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.memory(
+                              _fotoBytes!,
+                              height: 150,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.photo_outlined,
+                                size: 16,
+                                color: AppTheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '${_fotoNama ?? 'bukti_harga.jpg'} (${(_fotoBytes!.length / 1024).toStringAsFixed(0)} KB)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => _pickPhoto(ImageSource.gallery),
+                                child: const Text('Ganti', style: TextStyle(fontSize: 12)),
+                              ),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _fotoBytes = null;
+                                  _fotoNama = null;
+                                }),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppTheme.danger,
+                                ),
+                                child: const Text('Hapus', style: TextStyle(fontSize: 12)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Column(
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _pickPhoto(ImageSource.gallery),
+                                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                                label: const Text('Pilih Foto / Galeri'),
+                              ),
+                              if (!kIsWeb)
+                                OutlinedButton.icon(
+                                  onPressed: () => _pickPhoto(ImageSource.camera),
+                                  icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                                  label: const Text('Kamera'),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'JPG, PNG, WEBP · maks 5 MB',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
@@ -556,6 +707,38 @@ class _LaporPageState extends State<LaporPage> {
                         'Pelapor: ${aduan.namaPelapor} (${aduan.wilayah})',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
+                      if (aduan.fotoUrl != null || aduan.namaFoto != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.photo_outlined,
+                                size: 14,
+                                color: AppTheme.primaryDark,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Foto bukti terlampir',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.primaryDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (aduan.keterangan != null && aduan.keterangan!.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         const DashedDivider(),

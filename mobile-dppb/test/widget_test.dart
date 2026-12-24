@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nusachain_mobile/main.dart';
 import 'package:nusachain_mobile/models/nusachain_models.dart';
 import 'package:nusachain_mobile/screens/beranda_page.dart';
+import 'package:nusachain_mobile/screens/lapor_page.dart';
 import 'package:nusachain_mobile/screens/logistik_page.dart';
 import 'package:nusachain_mobile/services/api_service.dart';
 import 'package:nusachain_mobile/services/local_prefs_service.dart';
@@ -151,10 +152,14 @@ void main() {
       'nama_komoditas': 'Beras Medium',
       'harga_dilaporkan': 16500,
       'het_acuan': 13500,
+      'foto_url': 'http://127.0.0.1:8000/api/aduan/7/foto',
+      'nama_foto': 'nota_beras.jpg',
       'status_verifikasi': 'Menunggu Verifikasi',
     });
     expect(aduanWithTicket.kodeTiket, '#NC-2026-007');
     expect(aduanWithTicket.kawasan, 'Kawasan Timur');
+    expect(aduanWithTicket.fotoUrl, 'http://127.0.0.1:8000/api/aduan/7/foto');
+    expect(aduanWithTicket.namaFoto, 'nota_beras.jpg');
 
     final aduanFallbackTicket = AduanHarga.fromJson({
       'id': 42,
@@ -316,5 +321,30 @@ void main() {
 
     expect(find.byType(FutureBuilder<List<KapalLogistik>>), findsOneWidget);
     expect(find.text('KM Logistik Nusantara 3'), findsWidgets);
+  });
+
+  testWidgets('LaporPage shows photo evidence upload controls',
+      (WidgetTester tester) async {
+    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LaporPage(
+            api: api,
+            onGoHome: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Foto Bukti Harga / Nota (Opsional)'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Foto Bukti Harga / Nota (Opsional)'), findsOneWidget);
+    expect(find.text('Pilih Foto / Galeri'), findsOneWidget);
   });
 }

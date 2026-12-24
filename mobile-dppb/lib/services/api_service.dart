@@ -204,6 +204,8 @@ class ApiService extends ChangeNotifier {
     required int hetAcuan,
     String? kawasan,
     String? keterangan,
+    Uint8List? fotoBytes,
+    String? fotoNama,
   }) async {
     final resolvedKawasan =
         (kawasan != null && kawasan.trim().isNotEmpty)
@@ -213,6 +215,7 @@ class ApiService extends ChangeNotifier {
         (noTeleponPelapor != null && noTeleponPelapor.trim().isNotEmpty)
             ? noTeleponPelapor.trim()
             : null;
+    final cleanFotoNama = _sanitizePhotoFilename(fotoNama);
 
     final aduanDraft = AduanHarga(
       id: 0,
@@ -225,22 +228,47 @@ class ApiService extends ChangeNotifier {
       hargaDilaporkan: hargaDilaporkan,
       hetAcuan: hetAcuan,
       keterangan: keterangan,
+      namaFoto: fotoBytes != null && fotoBytes.isNotEmpty ? cleanFotoNama : null,
       statusVerifikasi: 'Menunggu Verifikasi',
     );
 
     try {
-      final response = await http
-          .post(
-            Uri.parse('$_baseUrl/aduan'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode(aduanDraft.toJson()),
-          )
-          .timeout(const Duration(seconds: 4));
+      int statusCode;
+      if (fotoBytes != null && fotoBytes.isNotEmpty) {
+        final request = http.MultipartRequest(
+          'POST',
+          Uri.parse('$_baseUrl/aduan'),
+        );
+        request.headers['Accept'] = 'application/json';
+        aduanDraft.toJson().forEach((key, value) {
+          if (value != null) {
+            request.fields[key] = value.toString();
+          }
+        });
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'foto_bukti',
+            fotoBytes,
+            filename: cleanFotoNama,
+          ),
+        );
+        final streamed = await request.send().timeout(const Duration(seconds: 8));
+        statusCode = streamed.statusCode;
+      } else {
+        final response = await http
+            .post(
+              Uri.parse('$_baseUrl/aduan'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: jsonEncode(aduanDraft.toJson()),
+            )
+            .timeout(const Duration(seconds: 4));
+        statusCode = response.statusCode;
+      }
 
-      if (response.statusCode == 201 || response.statusCode == 200) {
+      if (statusCode == 201 || statusCode == 200) {
         lastError = null;
         await refreshAll();
         return true;
@@ -262,6 +290,7 @@ class ApiService extends ChangeNotifier {
       hargaDilaporkan: hargaDilaporkan,
       hetAcuan: hetAcuan,
       keterangan: keterangan,
+      namaFoto: fotoBytes != null && fotoBytes.isNotEmpty ? cleanFotoNama : null,
       statusVerifikasi: 'Menunggu Verifikasi (Tersimpan Lokal)',
     );
     _localAddedAduans.insert(0, localItem);
@@ -269,6 +298,17 @@ class ApiService extends ChangeNotifier {
     _fallbackToOffline();
     notifyListeners();
     return false;
+  }
+
+  static String _sanitizePhotoFilename(String? rawName) {
+    final trimmed = rawName?.trim() ?? '';
+    if (trimmed.isEmpty) return 'bukti_harga.jpg';
+    final lower = trimmed.toLowerCase();
+    const validExts = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
+    if (validExts.any((ext) => lower.endsWith(ext))) {
+      return trimmed;
+    }
+    return '$trimmed.jpg';
   }
 
   void _fallbackToOffline() {
