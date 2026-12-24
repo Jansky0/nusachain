@@ -126,7 +126,12 @@ class AduanHarga extends Model
             return null;
         }
 
-        return URL::temporarySignedRoute('api.aduan.foto', now()->addMinutes(30), ['id' => $this->id]);
+        $params = ['id' => $this->id];
+        if (auth()->check()) {
+            $params['uid'] = auth()->id();
+        }
+
+        return URL::temporarySignedRoute('api.aduan.foto', now()->addMinutes(30), $params);
     }
 
     public function getBuktiTindakLanjutUrlAttribute(): ?string
@@ -135,7 +140,12 @@ class AduanHarga extends Model
             return null;
         }
 
-        return URL::temporarySignedRoute('api.aduan.bukti_tindak_lanjut', now()->addMinutes(30), ['id' => $this->id]);
+        $params = ['id' => $this->id];
+        if (auth()->check()) {
+            $params['uid'] = auth()->id();
+        }
+
+        return URL::temporarySignedRoute('api.aduan.bukti_tindak_lanjut', now()->addMinutes(30), $params);
     }
 
     public function getSelisihHetAttribute(): int

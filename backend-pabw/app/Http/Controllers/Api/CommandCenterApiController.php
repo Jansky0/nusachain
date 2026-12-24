@@ -45,6 +45,50 @@ class CommandCenterApiController extends Controller
         $topDisparitas = $komoditas->sortByDesc('persen_disparitas')->first();
         $nextKapal = $kapalTertunda->first() ?? $kapals->first();
 
+        // Evaluasi prioritas per komoditas+satuan+wilayah agar kelangkaan gula tidak memengaruhi beras
+        $prioritasKomoditas = $komoditas
+            ->map(function ($item) use ($kapals, $aduans) {
+                $konsumsi = (float) ($item->konsumsi_harian_ton ?? 0);
+                $dataTidakLengkap = $konsumsi <= 0;
+                $ketahanan = $dataTidakLengkap ? null : (int) $item->ketahanan_hari;
+                $delayedForRegion = $kapals->where('status_pelayaran', 'Tertunda Cuaca')
+                    ->filter(fn ($v) => stripos((string) $v->rute_tujuan, (string) strtok($item->wilayah, ' (')) !== false);
+                $pendingForCommodity = $aduans
+                    ->where('wilayah', $item->wilayah)
+                    ->where('nama_komoditas', $item->nama_komoditas)
+                    ->whereIn('status_verifikasi', ['Menunggu Verifikasi', 'Dalam Pemeriksaan'])
+                    ->count();
+                $disparity = (float) $item->persen_disparitas;
+
+                $level = 'Normal';
+                if ($dataTidakLengkap) {
+                    $level = 'Data Belum Lengkap';
+                } elseif ($ketahanan < 4 && $delayedForRegion->isNotEmpty()) {
+                    $level = 'Siaga 1';
+                } elseif ($ketahanan < 4 || $delayedForRegion->isNotEmpty()) {
+                    $level = 'Waspada';
+                } elseif ($pendingForCommodity > 0 || $disparity > 10) {
+                    $level = 'Pantau';
+                }
+
+                return [
+                    'komoditas_id' => $item->id,
+                    'wilayah' => $item->wilayah,
+                    'kawasan' => $item->kawasan,
+                    'nama_komoditas' => $item->nama_komoditas,
+                    'satuan' => $item->satuan,
+                    'jenis_harga_acuan' => $item->jenis_harga_acuan ?? 'HET',
+                    'level' => $level,
+                    'data_tidak_lengkap' => $dataTidakLengkap,
+                    'ketahanan_hari' => $ketahanan,
+                    'kapal_tertunda' => $delayedForRegion->count(),
+                    'aduan_menunggu' => $pendingForCommodity,
+                    'disparitas_persen' => $disparity,
+                    'sumber_data' => $item->sumber_data ?? 'Manual Petugas',
+                ];
+            })
+            ->values();
+
         // Evaluasi prioritas per wilayah secara akurat (tidak mencampur wilayah berbeda!)
         $wilayahPrioritas = $komoditas
             ->groupBy('wilayah')
@@ -141,6 +185,7 @@ class CommandCenterApiController extends Controller
             'next_vessel' => $nextKapal,
             'top_disparity' => $topDisparitas,
             'wilayah_prioritas' => $wilayahPrioritas,
+            'prioritas_komoditas' => $prioritasKomoditas,
             'recent_ews_logs' => $recentLogs,
         ]);
     }
@@ -184,7 +229,7 @@ class CommandCenterApiController extends Controller
             'lokasi_intervensi' => ['nullable', 'string', 'max:150'],
             'catatan_keputusan' => ['required', 'string', 'max:1000'],
             'publikasikan_berita' => ['sometimes', 'boolean'],
-            'dokumen' => ['nullable', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png,webp'],
+            'dokumen' => ['nullable', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png,webp', 'mimetypes:application/pdf,image/jpeg,image/png,image/webp'],
         ], [
             'tindakan.in' => 'Tindakan harus berupa Operasi Pasar Murah atau Tunda Peringatan.',
             'dokumen.max' => 'Ukuran dokumen lampiran maksimal 5 MB.',
@@ -247,12 +292,20 @@ class CommandCenterApiController extends Controller
         return response()->json($log, 201);
     }
 
-    public function ewsDokumen(int|string $id): StreamedResponse
+    public function ewsDokumen(Request $request, int|string $id): StreamedResponse
     {
         $log = PeringatanKrisisLog::find($id);
 
         if (! $log || ! $log->dokumen_path || ! Storage::disk('local')->exists($log->dokumen_path)) {
             abort(404, 'Dokumen berita acara tidak ditemukan.');
+        }
+
+        $uid = $request->query('uid');
+        if ($uid !== null) {
+            $viewer = \App\Models\User::find($uid);
+            if (! $viewer || ! $viewer->is_active || ! $viewer->canAccessKawasan($log->kawasan)) {
+                abort(403, 'Akses dokumen telah dicabut atau di luar wilayah penugasan Anda.');
+            }
         }
 
         return Storage::disk('local')->response($log->dokumen_path, $log->dokumen_nama, [], 'inline');

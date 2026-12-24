@@ -54,6 +54,11 @@ class PeringatanKrisisLog extends Model
             return null;
         }
 
-        return URL::temporarySignedRoute('api.ews.dokumen', now()->addMinutes(30), ['id' => $this->id]);
+        $params = ['id' => $this->id];
+        if (auth()->check()) {
+            $params['uid'] = auth()->id();
+        }
+
+        return URL::temporarySignedRoute('api.ews.dokumen', now()->addMinutes(30), $params);
     }
 }

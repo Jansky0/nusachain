@@ -191,7 +191,7 @@ class NusaChainApiTest extends TestCase
                 'status_verifikasi' => 'Ditolak',
             ])->assertStatus(422);
 
-        // Transisi: Dalam Pemeriksaan -> Selesai + bukti tindak lanjut
+        // Transisi: Dalam Pemeriksaan -> Terverifikasi -> Selesai + bukti tindak lanjut
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/aduan/{$aduanId}", [
                 'status_verifikasi' => 'Dalam Pemeriksaan',
@@ -200,6 +200,13 @@ class NusaChainApiTest extends TestCase
             ])->assertOk()
             ->assertJsonPath('status_verifikasi', 'Dalam Pemeriksaan')
             ->assertJsonPath('kategori_penyebab', 'Kendala Distribusi');
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/aduan/{$aduanId}", [
+                'status_verifikasi' => 'Terverifikasi',
+                'catatan_disposisi' => 'Laporan terkonfirmasi valid.',
+            ])->assertOk()
+            ->assertJsonPath('status_verifikasi', 'Terverifikasi');
 
         $completed = $this->withHeader('Authorization', "Bearer {$token}")
             ->post("/api/aduan/{$aduanId}", [
@@ -212,7 +219,7 @@ class NusaChainApiTest extends TestCase
 
         $completed->assertOk()
             ->assertJsonPath('status_verifikasi', 'Selesai')
-            ->assertJsonCount(3, 'status_histories');
+            ->assertJsonCount(4, 'status_histories');
 
         $this->assertNotNull($completed->json('selesai_at'));
         $this->get("/api/aduan/{$aduanId}/bukti-tindak-lanjut")->assertStatus(403);

@@ -168,12 +168,26 @@ class LogistikController extends Controller
             ], 422);
         }
 
-        $result = DB::transaction(function () use ($kapal, $komoditas, $validated, $jumlahTon, $newStok, $request) {
+        $result = DB::transaction(function () use ($kapal, $komoditas, $validated, $jumlahTon, $request) {
+            // Lock row to prevent race conditions during concurrent supply receipts
+            $lockedKomoditas = KomoditasHarga::whereKey($komoditas->id)->lockForUpdate()->firstOrFail();
+            $kapasitas = (float) ($lockedKomoditas->kapasitas_gudang_ton ?: max(150.0, (float) $lockedKomoditas->stok_ton + $jumlahTon));
+            $newStok = (float) $lockedKomoditas->stok_ton + $jumlahTon;
+
+            if ($newStok > $kapasitas) {
+                abort(response()->json([
+                    'message' => "Penerimaan {$jumlahTon} ton melebihi kapasitas gudang ({$kapasitas} ton).",
+                    'errors' => [
+                        'jumlah_ton' => ["Total stok ({$newStok} ton) melebihi kapasitas maksimal gudang ({$kapasitas} ton)."],
+                    ],
+                ], 422));
+            }
+
             $penerimaan = PenerimaanPasokan::create([
                 'kapal_logistik_id' => $kapal->id,
-                'komoditas_harga_id' => $komoditas->id,
-                'kawasan' => $komoditas->kawasan,
-                'wilayah' => $komoditas->wilayah,
+                'komoditas_harga_id' => $lockedKomoditas->id,
+                'kawasan' => $lockedKomoditas->kawasan,
+                'wilayah' => $lockedKomoditas->wilayah,
                 'jumlah_ton' => $jumlahTon,
                 'nomor_referensi' => trim($validated['nomor_referensi']),
                 'diterima_oleh' => $request->user()->id,
@@ -181,11 +195,11 @@ class LogistikController extends Controller
                 'catatan' => $validated['catatan'] ?? null,
             ]);
 
-            $konsumsi = max((float) ($komoditas->konsumsi_harian_ton ?: 6.0), 0.1);
+            $konsumsi = max((float) ($lockedKomoditas->konsumsi_harian_ton ?: 6.0), 0.1);
             $ketahanan = (int) floor($newStok / $konsumsi);
             $statusStok = $ketahanan < 4 ? 'Kritis' : ($ketahanan <= 7 ? 'Waspada' : 'Aman');
 
-            $komoditas->update([
+            $lockedKomoditas->update([
                 'stok_ton' => $newStok,
                 'ketahanan_hari' => $ketahanan,
                 'status_stok' => $statusStok,
@@ -201,24 +215,25 @@ class LogistikController extends Controller
             ]);
 
             if ($request->boolean('publikasikan_berita', true)) {
-                BeritaLaporan::create([
-                    'judul' => "Pasokan Tiba: {$kapal->nama_kapal} Bongkar {$jumlahTon} Ton {$komoditas->nama_komoditas} di {$komoditas->wilayah}",
+                $beritaPayload = [
+                    'judul' => "Pasokan Tiba: {$kapal->nama_kapal} Bongkar {$jumlahTon} Ton {$lockedKomoditas->nama_komoditas} di {$lockedKomoditas->wilayah}",
                     'kategori' => 'Info Pelayaran',
-                    'kawasan' => $komoditas->kawasan,
-                    'wilayah' => $komoditas->wilayah,
-                    'ringkasan' => "Penerimaan pasokan terkonfirmasi (Ref: {$penerimaan->nomor_referensi}). Stok {$komoditas->nama_gudang} bertambah menjadi {$newStok} ton ({$ketahanan} hari).",
-                    'isi_lengkap' => "Kapal {$kapal->nama_kapal} telah tiba dan membongkar {$jumlahTon} ton {$komoditas->nama_komoditas} di {$komoditas->wilayah}. Nomor referensi penerimaan: {$penerimaan->nomor_referensi}. Stok gudang diperbarui menjadi {$newStok} ton (cukup sekitar {$ketahanan} hari).",
+                    'kawasan' => $lockedKomoditas->kawasan,
+                    'wilayah' => $lockedKomoditas->wilayah,
+                    'ringkasan' => "Penerimaan pasokan terkonfirmasi (Ref: {$penerimaan->nomor_referensi}). Stok {$lockedKomoditas->nama_gudang} bertambah menjadi {$newStok} ton ({$ketahanan} hari).",
+                    'isi_lengkap' => "Kapal {$kapal->nama_kapal} telah tiba dan membongkar {$jumlahTon} ton {$lockedKomoditas->nama_komoditas} di {$lockedKomoditas->wilayah}. Nomor referensi penerimaan: {$penerimaan->nomor_referensi}. Stok gudang diperbarui menjadi {$newStok} ton (cukup sekitar {$ketahanan} hari).",
                     'dampak_sebelum' => null,
                     'dampak_sesudah' => null,
                     'jumlah_aduan_terkait' => 0,
                     'sumber' => $request->user()->instansi ?: 'Perum BULOG & Koordinator Tol Laut',
                     'tanggal_terbit' => now()->toDateString(),
-                ]);
+                ];
+                DB::afterCommit(fn () => BeritaLaporan::create($beritaPayload));
             }
 
             return [
                 'penerimaan' => $penerimaan->load(['kapal:id,kode_kapal,nama_kapal', 'komoditas:id,nama_komoditas,wilayah,stok_ton,ketahanan_hari,status_stok', 'penerima:id,name,role']),
-                'komoditas' => $komoditas->fresh(),
+                'komoditas' => $lockedKomoditas->fresh(),
                 'kapal' => $kapal->fresh(),
             ];
         });

@@ -36,8 +36,8 @@ class UpdateAduanRequest extends FormRequest
             'ringkasan_publik' => ['sometimes', 'nullable', 'string', 'max:500'],
             'assigned_to' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
             'publikasikan_berita' => ['sometimes', 'boolean'],
-            'foto_bukti' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf'],
-            'bukti_tindak_lanjut' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf'],
+            'foto_bukti' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf'],
+            'bukti_tindak_lanjut' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf'],
             'remove_foto' => ['sometimes', 'boolean'],
         ];
     }

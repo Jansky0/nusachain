@@ -34,7 +34,7 @@ class StoreAduanRequest extends FormRequest
             'catatan_investigasi' => ['nullable', 'string', 'max:2000'],
             'ringkasan_publik' => ['nullable', 'string', 'max:500'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
-            'foto_bukti' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf'],
+            'foto_bukti' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf'],
         ];
     }
 

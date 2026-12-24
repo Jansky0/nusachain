@@ -161,17 +161,28 @@ class NusaChainApiController extends Controller
             'komoditas_id' => ['nullable', 'integer', 'exists:komoditas_hargas,id'],
             'harga_dilaporkan' => ['required', 'integer', 'min:100'],
             'het_acuan' => ['nullable', 'integer', 'min:100'],
+            'reported_at' => ['nullable', 'date'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
-            'foto_bukti' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            'foto_bukti' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf', 'max:5120'],
         ]);
 
-        // Idempotency: cegah duplikasi saat antrean offline dikirim ulang
+        // Idempotency: cegah duplikasi & konflik isi saat antrean offline dikirim ulang
         if (! empty($validated['client_submission_id'])) {
             $existing = AduanHarga::query()
                 ->where('client_submission_id', $validated['client_submission_id'])
                 ->first();
 
             if ($existing) {
+                $samePayload = strcasecmp(trim($existing->lokasi_pasar), trim($validated['lokasi_pasar'])) === 0
+                    && strcasecmp(trim($existing->nama_komoditas), trim($validated['nama_komoditas'])) === 0
+                    && (int) $existing->harga_dilaporkan === (int) $validated['harga_dilaporkan'];
+
+                if (! $samePayload) {
+                    return response()->json([
+                        'message' => 'ID pengiriman sudah digunakan untuk laporan berbeda dan tidak boleh menimpa data sebelumnya.',
+                    ], 409);
+                }
+
                 return response()->json([
                     'message' => 'Laporan sudah pernah diterima sebelumnya.',
                     'duplicate' => true,
@@ -189,7 +200,8 @@ class NusaChainApiController extends Controller
                 ?? KomoditasHarga::query()->where('wilayah', $validated['wilayah'])->first()
                 ?? KomoditasHarga::query()->where('nama_komoditas', $validated['nama_komoditas'])->first());
 
-        $data = collect($validated)->except('foto_bukti')->toArray();
+        $reportedAt = $validated['reported_at'] ?? null;
+        $data = collect($validated)->except(['foto_bukti', 'reported_at'])->toArray();
         $data['status_verifikasi'] = 'Menunggu Verifikasi';
         $data['user_id'] = $request->user()?->id;
         $data['komoditas_id'] = $data['komoditas_id'] ?? $matchedKomoditas?->id;
@@ -214,15 +226,20 @@ class NusaChainApiController extends Controller
             $data['nama_foto'] = $file->getClientOriginalName();
         }
 
-        $aduan = DB::transaction(function () use ($data) {
+        $aduan = DB::transaction(function () use ($data, $reportedAt) {
             $created = AduanHarga::create($data);
+
+            $note = 'Laporan diterima dari masyarakat melalui aplikasi publik.';
+            if ($reportedAt) {
+                $note .= " Waktu pencatatan offline perangkat: {$reportedAt}.";
+            }
 
             AduanStatusHistory::create([
                 'aduan_harga_id' => $created->id,
                 'user_id' => $created->user_id,
                 'from_status' => null,
                 'to_status' => 'Menunggu Verifikasi',
-                'catatan' => 'Laporan diterima dari masyarakat melalui aplikasi publik.',
+                'catatan' => $note,
                 'created_at' => now(),
             ]);
 

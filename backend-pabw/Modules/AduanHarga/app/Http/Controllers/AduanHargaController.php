@@ -19,6 +19,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AduanHargaController extends Controller
 {
+    private const ALLOWED_TRANSITIONS = [
+        'Menunggu Verifikasi' => ['Menunggu Verifikasi', 'Dalam Pemeriksaan', 'Terverifikasi', 'Ditolak'],
+        'Dalam Pemeriksaan' => ['Dalam Pemeriksaan', 'Terverifikasi', 'Dalam Tindak Lanjut', 'Ditolak'],
+        'Terverifikasi' => ['Terverifikasi', 'Dalam Tindak Lanjut', 'Ditindaklanjuti', 'Selesai'],
+        'Dalam Tindak Lanjut' => ['Dalam Tindak Lanjut', 'Ditindaklanjuti', 'Selesai'],
+        'Ditindaklanjuti' => ['Ditindaklanjuti', 'Selesai'],
+        'Selesai' => ['Selesai'],
+        'Ditolak' => ['Ditolak'],
+    ];
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -175,6 +184,16 @@ class AduanHargaController extends Controller
         }
 
         $newStatus = $data['status_verifikasi'] ?? $oldStatus;
+        $allowedNext = self::ALLOWED_TRANSITIONS[$oldStatus] ?? AduanHarga::STATUS_LIST;
+        if (! in_array($newStatus, $allowedNext, true)) {
+            return response()->json([
+                'message' => "Transisi status dari \"{$oldStatus}\" ke \"{$newStatus}\" tidak diizinkan.",
+                'errors' => [
+                    'status_verifikasi' => ["Status \"{$oldStatus}\" tidak dapat diubah menjadi \"{$newStatus}\"."],
+                ],
+            ], 422);
+        }
+
         if (in_array($newStatus, ['Dalam Pemeriksaan', 'Terverifikasi', 'Dalam Tindak Lanjut', 'Ditindaklanjuti', 'Selesai', 'Ditolak'], true)) {
             $data['verified_by'] = $request->user()->id;
             $data['verified_at'] = now();
@@ -281,18 +300,33 @@ class AduanHargaController extends Controller
         ]);
     }
 
-    public function foto(int|string $id): StreamedResponse
+    public function foto(Request $request, int|string $id): StreamedResponse
     {
         $aduan = $this->findAduan($id);
+        $this->authorizeSignedViewer($request, $aduan->kawasan);
 
         return $this->streamStoredFile($aduan->foto_bukti, $aduan->nama_foto);
     }
 
-    public function buktiTindakLanjut(int|string $id): StreamedResponse
+    public function buktiTindakLanjut(Request $request, int|string $id): StreamedResponse
     {
         $aduan = $this->findAduan($id);
+        $this->authorizeSignedViewer($request, $aduan->kawasan);
 
         return $this->streamStoredFile($aduan->bukti_tindak_lanjut_path, $aduan->bukti_tindak_lanjut_nama);
+    }
+
+    private function authorizeSignedViewer(Request $request, ?string $kawasan): void
+    {
+        $uid = $request->query('uid');
+        if ($uid === null) {
+            return;
+        }
+
+        $viewer = \App\Models\User::find($uid);
+        if (! $viewer || ! $viewer->is_active || ! $viewer->canAccessKawasan($kawasan)) {
+            abort(403, 'Akses lampiran telah dicabut atau di luar wilayah penugasan Anda.');
+        }
     }
 
     private function streamStoredFile(?string $path, ?string $name): StreamedResponse

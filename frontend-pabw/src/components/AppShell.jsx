@@ -66,6 +66,7 @@ function resolveSectionTitle(pathname) {
   if (pathname.startsWith("/petugas/new")) return "Akun Petugas / Tambah";
   if (pathname.startsWith("/petugas/")) return "Akun Petugas / Edit";
   if (pathname.startsWith("/petugas")) return "Akun Petugas";
+  if (pathname.startsWith("/audit-logs")) return "Audit Log Sistem";
   return "Halaman";
 }
 
@@ -249,6 +250,16 @@ function ExpandedSidebarContent({
                 <span className="flex items-center gap-2.5 min-w-0">
                   <UsersIcon className="w-4 h-4 shrink-0 opacity-90" />
                   <span className="truncate">Akun Petugas</span>
+                </span>
+              </NavLink>
+              <NavLink
+                to="/audit-logs"
+                className={sidebarLinkClass}
+                onClick={onNavigate}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <FileTextIcon className="w-4 h-4 shrink-0 opacity-90" />
+                  <span className="truncate">Audit Log</span>
                 </span>
               </NavLink>
             </div>
@@ -446,6 +457,13 @@ function RailSidebarContent({
               title="Akun Petugas"
             >
               <UsersIcon className="w-4.5 h-4.5" />
+            </NavLink>
+            <NavLink
+              to="/audit-logs"
+              className={railLinkClass}
+              title="Audit Log"
+            >
+              <FileTextIcon className="w-4.5 h-4.5" />
             </NavLink>
           </>
         )}

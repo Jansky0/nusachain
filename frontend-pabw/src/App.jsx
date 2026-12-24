@@ -16,6 +16,7 @@ const AduanDetailPage = lazy(() => import("./pages/AduanDetailPage"));
 const AduanFormPage = lazy(() => import("./pages/AduanFormPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const UserFormPage = lazy(() => import("./pages/UserFormPage"));
+const AuditLogsPage = lazy(() => import("./pages/AuditLogsPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 function PageLoader() {
@@ -72,6 +73,7 @@ export default function App() {
               <Route path="/petugas" element={<UsersPage />} />
               <Route path="/petugas/new" element={<UserFormPage />} />
               <Route path="/petugas/:id/edit" element={<UserFormPage />} />
+              <Route path="/audit-logs" element={<AuditLogsPage />} />
             </Route>
           </Route>
         </Route>
