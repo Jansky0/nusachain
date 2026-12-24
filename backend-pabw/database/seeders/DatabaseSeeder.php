@@ -8,7 +8,9 @@ use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\AduanHarga\Models\AduanHarga;
+use Modules\AduanHarga\Models\AduanStatusHistory;
 use Modules\Komoditas\Models\KomoditasHarga;
+use Modules\Komoditas\Models\KomoditasHargaHistory;
 use Modules\Logistik\Models\KapalLogistik;
 
 class DatabaseSeeder extends Seeder
@@ -20,6 +22,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('DatabaseSeeder demo tidak boleh dijalankan di environment production. Gunakan ProductionAdminSeeder.');
+        }
+
         // 1. Akun Petugas Internal RBAC (3 Role Utama Nasional + 1 Regional Timur + 1 Nonaktif)
         $admin = User::factory()->admin()->create([
             'nip' => '198204112008011004',
@@ -665,6 +671,50 @@ class DatabaseSeeder extends Seeder
 
         foreach ($beritas as $berita) {
             BeritaLaporan::create($berita);
+        }
+
+        // 7. Histori Harga Aktual (contoh pencatatan harian development)
+        foreach (KomoditasHarga::all() as $item) {
+            $baseHarga = (int) $item->harga_pasar;
+            $baseHet = (int) $item->het_resmi;
+            $deltas = [-1200, -800, -600, -300, 0];
+            foreach ($deltas as $idx => $delta) {
+                $daysAgo = count($deltas) - 1 - $idx;
+                $hargaHari = max($baseHet, $baseHarga + $delta);
+                KomoditasHargaHistory::create([
+                    'komoditas_harga_id' => $item->id,
+                    'harga_pasar' => $hargaHari,
+                    'het_resmi' => $baseHet,
+                    'jenis_harga_acuan' => $item->jenis_harga_acuan ?? 'HET',
+                    'sumber_data' => 'Manual Petugas',
+                    'updated_by' => $disperindag->id,
+                    'catatan' => $daysAgo === 0 ? 'Pemantauan terbaru pasar.' : "Survei pasar H-{$daysAgo}.",
+                    'recorded_at' => now()->subDays($daysAgo),
+                ]);
+            }
+        }
+
+        // 8. Riwayat Status Awal Aduan
+        foreach (AduanHarga::all() as $aduan) {
+            AduanStatusHistory::create([
+                'aduan_harga_id' => $aduan->id,
+                'user_id' => $disperindag->id,
+                'from_status' => null,
+                'to_status' => 'Menunggu Verifikasi',
+                'catatan' => 'Laporan awal diterima sistem.',
+                'created_at' => $aduan->created_at ?? now()->subDays(2),
+            ]);
+
+            if ($aduan->status_verifikasi !== 'Menunggu Verifikasi') {
+                AduanStatusHistory::create([
+                    'aduan_harga_id' => $aduan->id,
+                    'user_id' => $disperindag->id,
+                    'from_status' => 'Menunggu Verifikasi',
+                    'to_status' => $aduan->status_verifikasi,
+                    'catatan' => $aduan->catatan_disposisi ?: 'Status diperbarui petugas.',
+                    'created_at' => $aduan->verified_at ?? now()->subDay(),
+                ]);
+            }
         }
     }
 }

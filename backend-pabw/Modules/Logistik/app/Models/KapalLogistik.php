@@ -5,6 +5,7 @@ namespace Modules\Logistik\Models;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class KapalLogistik extends Model
 {
@@ -31,11 +32,14 @@ class KapalLogistik extends Model
         'latitude',
         'longitude',
         'catatan',
+        'sumber_data',
+        'data_updated_at',
         'updated_by',
     ];
 
     protected $casts = [
         'eta_tiba' => 'date',
+        'data_updated_at' => 'datetime',
         'kapasitas_ton' => 'integer',
         'tinggi_gelombang_m' => 'float',
         'kecepatan_knot' => 'float',
@@ -61,6 +65,11 @@ class KapalLogistik extends Model
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function penerimaanPasokans(): HasMany
+    {
+        return $this->hasMany(PenerimaanPasokan::class, 'kapal_logistik_id')->latest('diterima_at');
     }
 
     public function statusBadgeClass(): string

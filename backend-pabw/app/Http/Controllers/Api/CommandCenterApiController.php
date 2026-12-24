@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BeritaLaporan;
 use App\Models\PeringatanKrisisLog;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -18,7 +20,8 @@ class CommandCenterApiController extends Controller
 {
     public function overview(Request $request): JsonResponse
     {
-        $kawasan = $request->string('kawasan')->trim()->toString();
+        $scopedKawasan = $request->user()?->scopedKawasan();
+        $kawasan = $scopedKawasan ?? $request->string('kawasan')->trim()->toString();
 
         $kapals = KapalLogistik::query()
             ->when($kawasan !== '', fn ($q) => $q->where('kawasan', $kawasan))
@@ -41,34 +44,71 @@ class CommandCenterApiController extends Controller
         $totalKapasitasTon = round((float) $komoditas->sum('kapasitas_gudang_ton'), 1);
         $topDisparitas = $komoditas->sortByDesc('persen_disparitas')->first();
         $nextKapal = $kapalTertunda->first() ?? $kapals->first();
-        $kritisItem = $komoditas->first();
 
+        // Evaluasi prioritas per wilayah secara akurat (tidak mencampur wilayah berbeda!)
+        $wilayahPrioritas = $komoditas
+            ->groupBy('wilayah')
+            ->map(function ($items, $wilayah) use ($kapals, $aduans) {
+                $minDays = (int) $items->min('ketahanan_hari');
+                $delayedForRegion = $kapals->where('status_pelayaran', 'Tertunda Cuaca')
+                    ->filter(fn ($v) => stripos((string) $v->rute_tujuan, (string) strtok($wilayah, ' (')) !== false);
+                $pendingComplaints = $aduans->where('wilayah', $wilayah)
+                    ->whereIn('status_verifikasi', ['Menunggu Verifikasi', 'Dalam Pemeriksaan'])
+                    ->count();
+                $maxDisparity = (float) ($items->max('persen_disparitas') ?? 0);
+                $first = $items->first();
+
+                $level = 'Normal';
+                $score = 0;
+                if ($minDays < 4 && $delayedForRegion->isNotEmpty()) {
+                    $level = 'Siaga 1';
+                    $score = 100 + $pendingComplaints * 5 + $maxDisparity;
+                } elseif ($minDays < 4 || $delayedForRegion->isNotEmpty()) {
+                    $level = 'Waspada';
+                    $score = 50 + $pendingComplaints * 5 + $maxDisparity;
+                } elseif ($pendingComplaints > 0 || $maxDisparity > 10) {
+                    $level = 'Pantau';
+                    $score = 20 + $pendingComplaints * 5 + $maxDisparity;
+                }
+
+                return [
+                    'wilayah' => $wilayah,
+                    'kawasan' => $first?->kawasan,
+                    'provinsi' => $first?->provinsi,
+                    'level' => $level,
+                    'ketahanan_terendah_hari' => $minDays,
+                    'kapal_tertunda' => $delayedForRegion->count(),
+                    'aduan_menunggu' => $pendingComplaints,
+                    'disparitas_maks_persen' => $maxDisparity,
+                    'skor' => round($score, 1),
+                ];
+            })
+            ->sortByDesc('skor')
+            ->values();
+
+        $topRegion = $wilayahPrioritas->first();
         $scopeLabel = $kawasan !== '' ? $kawasan : 'Nasional';
-        $isSiaga1 = $komoditas->isNotEmpty() && $ketahananTerendah < 4 && $kapalTertunda->count() > 0;
-        $isWaspada = ($komoditas->isNotEmpty() && $ketahananTerendah < 4) || $maxGelombang >= 2.5 || $kapalTertunda->count() > 0;
+        $hasRegionalSiaga1 = $wilayahPrioritas->contains(fn ($r) => $r['level'] === 'Siaga 1');
+        $hasRegionalWaspada = $wilayahPrioritas->contains(fn ($r) => $r['level'] === 'Waspada');
 
-        if ($isSiaga1) {
+        if ($hasRegionalSiaga1 && $topRegion) {
             $ewsLevel = 'siaga_1';
             $ewsCode = 'SIAGA KRISIS 1';
-            $firstDelay = $kapalTertunda->first();
-            $areaCuaca = $firstDelay->lokasi_perairan ?: $firstDelay->rute_tujuan;
-            $wilayahKritis = $kritisItem?->wilayah ?: $firstDelay->rute_tujuan;
-            $gudangKritis = $kritisItem?->nama_gudang ?: 'gudang penyangga wilayah';
-            $ewsTitle = "Siaga Krisis 1 ({$scopeLabel}) · Ketahanan {$ketahananTerendah} Hari & Gelombang ".number_format($maxGelombang, 1).' m';
-            $ewsDescription = "{$firstDelay->nama_kapal} menuju {$firstDelay->rute_tujuan} tertahan cuaca di {$areaCuaca}. Stok penyangga kritis (< 4 hari).";
-            $rekomendasiOtomatis = "Disarankan segera menerbitkan Operasi Pasar Murah SPHP (10-15 ton) di {$wilayahKritis} atau mengalihkan pasokan penyangga dari {$gudangKritis}.";
-        } elseif ($isWaspada) {
+            $ewsTitle = "Siaga Krisis 1 ({$topRegion['wilayah']}) · Ketahanan {$topRegion['ketahanan_terendah_hari']} Hari & Kapal Tertunda";
+            $ewsDescription = "Wilayah {$topRegion['wilayah']} ({$topRegion['kawasan']}) mengalami stok penyangga kritis (< 4 hari) bersamaan dengan penundaan pengiriman.";
+            $rekomendasiOtomatis = "Prioritaskan evaluasi distribusi dan pertimbangkan Operasi Pasar Murah di {$topRegion['wilayah']} berdasarkan verifikasi lapangan.";
+        } elseif ($hasRegionalWaspada) {
             $ewsLevel = 'waspada';
             $ewsCode = 'WASPADA TINGKAT II';
-            $ewsTitle = "Waspada Tingkat II ({$scopeLabel}) · Gelombang ".number_format($maxGelombang, 1).' m';
-            $ewsDescription = 'Terdapat potensi hambatan cuaca atau stok wilayah mendekati ambang batas aman 4 hari.';
-            $rekomendasiOtomatis = 'Tingkatkan pemantauan posisi kapal pengumpan dan siapkan opsi operasi pasar bila gelombang bertahan > 48 jam.';
+            $ewsTitle = "Waspada Tingkat II ({$scopeLabel}) · Perlu Evaluasi Pasokan";
+            $ewsDescription = 'Terdapat wilayah dengan stok < 4 hari atau hambatan pengiriman pada koridor terkait.';
+            $rekomendasiOtomatis = 'Pantau perkembangan distribusi dan konfirmasi kondisi stok fisik sebelum menentukan intervensi.';
         } else {
             $ewsLevel = 'normal';
             $ewsCode = 'NORMAL';
             $ewsTitle = "Status Logistik Normal ({$scopeLabel}) · Pelayaran Lancar";
-            $ewsDescription = 'Seluruh kapal logistik Tol Laut berlayar sesuai jadwal dan stok wilayah dalam batas aman.';
-            $rekomendasiOtomatis = 'Pertahankan jadwal pemantauan rutin harian dan verifikasi harga pasar mingguan.';
+            $ewsDescription = 'Seluruh koridor logistik berjalan sesuai jadwal dan stok wilayah dalam batas aman.';
+            $rekomendasiOtomatis = 'Pertahankan pemantauan rutin harian dan verifikasi harga pasar mingguan.';
         }
 
         $recentLogs = PeringatanKrisisLog::query()
@@ -96,17 +136,31 @@ class CommandCenterApiController extends Controller
             'total_stok_ton' => $totalStokTon,
             'total_kapasitas_ton' => $totalKapasitasTon,
             'total_aduan' => $aduans->count(),
-            'aduan_menunggu' => $aduans->where('status_verifikasi', 'Menunggu Verifikasi')->count(),
-            'aduan_terverifikasi' => $aduans->whereIn('status_verifikasi', ['Terverifikasi', 'Ditindaklanjuti'])->count(),
+            'aduan_menunggu' => $aduans->whereIn('status_verifikasi', ['Menunggu Verifikasi', 'Dalam Pemeriksaan'])->count(),
+            'aduan_terverifikasi' => $aduans->whereIn('status_verifikasi', ['Terverifikasi', 'Dalam Tindak Lanjut', 'Ditindaklanjuti', 'Selesai'])->count(),
             'next_vessel' => $nextKapal,
             'top_disparity' => $topDisparitas,
+            'wilayah_prioritas' => $wilayahPrioritas,
             'recent_ews_logs' => $recentLogs,
         ]);
     }
 
+    public function auditLogs(Request $request): JsonResponse
+    {
+        $action = $request->string('action')->trim()->toString();
+        $logs = AuditLog::query()
+            ->with('user:id,name,email,role')
+            ->when($action !== '', fn ($q) => $q->where('action', 'like', "%{$action}%"))
+            ->latest('created_at')
+            ->paginate(min(max($request->integer('per_page', 30), 1), 100));
+
+        return response()->json($logs);
+    }
+
     public function ewsIndex(Request $request): JsonResponse
     {
-        $kawasan = $request->string('kawasan')->trim()->toString();
+        $scopedKawasan = $request->user()?->scopedKawasan();
+        $kawasan = $scopedKawasan ?? $request->string('kawasan')->trim()->toString();
 
         $logs = PeringatanKrisisLog::query()
             ->with('user:id,name,role,instansi,wilayah_kerja')
@@ -141,9 +195,14 @@ class CommandCenterApiController extends Controller
             ->where('wilayah', $validated['wilayah'])
             ->first();
 
+        $kawasan = $validated['kawasan'] ?? $matchedKomoditas?->kawasan ?? $request->user()?->scopedKawasan() ?? 'Kawasan Tengah';
+        if (! $request->user()?->canAccessKawasan($kawasan)) {
+            abort(403, 'Anda tidak memiliki akses untuk wilayah di luar penugasan Anda.');
+        }
+
         $data = [
             'user_id' => $request->user()->id,
-            'kawasan' => $validated['kawasan'] ?? $matchedKomoditas?->kawasan ?? 'Kawasan Tengah',
+            'kawasan' => $kawasan,
             'provinsi' => $validated['provinsi'] ?? $matchedKomoditas?->provinsi,
             'wilayah' => $validated['wilayah'],
             'level_krisis' => $validated['level_krisis'],
@@ -161,6 +220,12 @@ class CommandCenterApiController extends Controller
         }
 
         $log = PeringatanKrisisLog::create($data)->load('user:id,name,role,instansi,wilayah_kerja');
+
+        AuditLogger::log($request, 'ews.created', 'PeringatanKrisisLog', $log->id, $log->kawasan, [
+            'wilayah' => $log->wilayah,
+            'tindakan' => $log->tindakan,
+            'level_krisis' => $log->level_krisis,
+        ]);
 
         if ($request->boolean('publikasikan_berita') && $log->tindakan === 'Operasi Pasar Murah') {
             $lokasi = $log->lokasi_intervensi ?: $log->wilayah;
@@ -215,15 +280,22 @@ class CommandCenterApiController extends Controller
             ], 403);
         }
 
+        $kawasan = $validated['kawasan']
+            ?? KomoditasHarga::where('wilayah', $validated['wilayah'])->value('kawasan')
+            ?? $request->user()?->scopedKawasan()
+            ?? 'Kawasan Tengah';
+
+        if (! $request->user()?->canAccessKawasan($kawasan)) {
+            abort(403, 'Anda tidak memiliki akses menerbitkan berita di luar wilayah penugasan Anda.');
+        }
+
         $validated['dampak_sebelum'] = filled($validated['dampak_sebelum'] ?? null)
             ? trim($validated['dampak_sebelum'])
             : null;
         $validated['dampak_sesudah'] = filled($validated['dampak_sesudah'] ?? null)
             ? trim($validated['dampak_sesudah'])
             : null;
-        $validated['kawasan'] = $validated['kawasan']
-            ?? KomoditasHarga::where('wilayah', $validated['wilayah'])->value('kawasan')
-            ?? 'Kawasan Tengah';
+        $validated['kawasan'] = $kawasan;
         $validated['jumlah_aduan_terkait'] = $validated['jumlah_aduan_terkait'] ?? 0;
         $validated['sumber'] = filled($validated['sumber'] ?? null)
             ? trim($validated['sumber'])
@@ -234,6 +306,10 @@ class CommandCenterApiController extends Controller
 
         $berita = BeritaLaporan::create($validated);
 
+        AuditLogger::log($request, 'berita.created', 'BeritaLaporan', $berita->id, $berita->kawasan, [
+            'kategori' => $berita->kategori,
+        ]);
+
         return response()->json($berita, 201);
     }
 
@@ -242,6 +318,10 @@ class CommandCenterApiController extends Controller
         $berita = BeritaLaporan::find($id);
         if (! $berita) {
             abort(404, 'Berita tidak ditemukan.');
+        }
+
+        if (! $request->user()?->canAccessKawasan($berita->kawasan)) {
+            abort(403, 'Anda tidak memiliki akses mengubah berita di luar wilayah penugasan Anda.');
         }
 
         $validated = $request->validate([
@@ -281,6 +361,10 @@ class CommandCenterApiController extends Controller
 
         $berita->update($validated);
 
+        AuditLogger::log($request, 'berita.updated', 'BeritaLaporan', $berita->id, $berita->kawasan, [
+            'kategori' => $berita->kategori,
+        ]);
+
         return response()->json($berita->fresh());
     }
 
@@ -291,13 +375,21 @@ class CommandCenterApiController extends Controller
             abort(404, 'Berita tidak ditemukan.');
         }
 
+        if (! $request->user()?->canAccessKawasan($berita->kawasan)) {
+            abort(403, 'Anda tidak memiliki akses menghapus berita di luar wilayah penugasan Anda.');
+        }
+
         if ($request->user()->isLogistik() && $berita->kategori !== 'Info Pelayaran') {
             return response()->json([
                 'message' => 'Petugas Logistik hanya dapat menghapus berita kategori Info Pelayaran.',
             ], 403);
         }
 
+        $beritaId = $berita->id;
+        $kawasan = $berita->kawasan;
         $berita->delete();
+
+        AuditLogger::log($request, 'berita.deleted', 'BeritaLaporan', $beritaId, $kawasan);
 
         return response()->json([
             'message' => 'Rilis berita berhasil dihapus.',

@@ -5,6 +5,8 @@ namespace Modules\AduanHarga\Models;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\URL;
 use Modules\Komoditas\Models\KomoditasHarga;
 
 class AduanHarga extends Model
@@ -12,6 +14,7 @@ class AduanHarga extends Model
     protected $table = 'aduan_hargas';
 
     protected $fillable = [
+        'client_submission_id',
         'user_id',
         'komoditas_id',
         'nama_pelapor',
@@ -21,6 +24,7 @@ class AduanHarga extends Model
         'wilayah',
         'lokasi_pasar',
         'nama_komoditas',
+        'kategori_penyebab',
         'harga_dilaporkan',
         'het_acuan',
         'keterangan',
@@ -28,12 +32,20 @@ class AduanHarga extends Model
         'nama_foto',
         'status_verifikasi',
         'catatan_disposisi',
+        'catatan_investigasi',
+        'alasan_penolakan',
+        'ringkasan_publik',
+        'bukti_tindak_lanjut_path',
+        'bukti_tindak_lanjut_nama',
         'verified_by',
+        'assigned_to',
         'verified_at',
+        'selesai_at',
     ];
 
     protected $hidden = [
         'foto_bukti',
+        'bukti_tindak_lanjut_path',
     ];
 
     protected $casts = [
@@ -42,20 +54,35 @@ class AduanHarga extends Model
         'harga_dilaporkan' => 'integer',
         'het_acuan' => 'integer',
         'verified_by' => 'integer',
+        'assigned_to' => 'integer',
         'verified_at' => 'datetime',
+        'selesai_at' => 'datetime',
     ];
 
     protected $appends = [
         'kode_tiket',
         'foto_url',
+        'bukti_tindak_lanjut_url',
+        'has_foto',
         'selisih_het',
     ];
 
     public const STATUS_LIST = [
         'Menunggu Verifikasi',
+        'Dalam Pemeriksaan',
         'Terverifikasi',
+        'Dalam Tindak Lanjut',
         'Ditindaklanjuti',
+        'Selesai',
         'Ditolak',
+    ];
+
+    public const KATEGORI_PENYEBAB_LIST = [
+        'Keterbatasan Stok',
+        'Kendala Distribusi',
+        'Perubahan Harga Acuan',
+        'Kondisi Pasar Lainnya',
+        'Belum Ditentukan',
     ];
 
     public function user(): BelongsTo
@@ -68,14 +95,29 @@ class AduanHarga extends Model
         return $this->belongsTo(User::class, 'verified_by');
     }
 
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
     public function komoditas(): BelongsTo
     {
         return $this->belongsTo(KomoditasHarga::class, 'komoditas_id');
     }
 
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(AduanStatusHistory::class, 'aduan_harga_id')->orderBy('created_at')->orderBy('id');
+    }
+
     public function getKodeTiketAttribute(): string
     {
         return sprintf('#NC-%04d', (int) $this->id);
+    }
+
+    public function getHasFotoAttribute(): bool
+    {
+        return ! empty($this->foto_bukti);
     }
 
     public function getFotoUrlAttribute(): ?string
@@ -84,7 +126,16 @@ class AduanHarga extends Model
             return null;
         }
 
-        return url("/api/aduan/{$this->id}/foto");
+        return URL::temporarySignedRoute('api.aduan.foto', now()->addMinutes(30), ['id' => $this->id]);
+    }
+
+    public function getBuktiTindakLanjutUrlAttribute(): ?string
+    {
+        if (! $this->bukti_tindak_lanjut_path) {
+            return null;
+        }
+
+        return URL::temporarySignedRoute('api.aduan.bukti_tindak_lanjut', now()->addMinutes(30), ['id' => $this->id]);
     }
 
     public function getSelisihHetAttribute(): int

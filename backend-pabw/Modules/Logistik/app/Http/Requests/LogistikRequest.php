@@ -46,6 +46,7 @@ class LogistikRequest extends FormRequest
             'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'catatan' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'sumber_data' => ['sometimes', 'nullable', 'string', 'max:40'],
         ];
     }
 }

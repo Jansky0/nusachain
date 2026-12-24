@@ -3,8 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use Modules\UserManagement\Http\Controllers\UserManagementController;
 
-// Wajib login Admin
-Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+// Wajib login Admin aktif
+Route::middleware(['auth:sanctum', 'active', 'role:admin'])->group(function () {
     Route::get('/users', [UserManagementController::class, 'index']);
     Route::get('/users/{id}', [UserManagementController::class, 'show']);
     Route::post('/users', [UserManagementController::class, 'store']);
