@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class PriceHistoryPoint {
   final int hargaPasar;
   final int hetResmi;
@@ -351,9 +353,11 @@ class OfflineAduanItem {
   final String clientSubmissionId;
   final Map<String, dynamic> payload;
   final String? fotoPath;
-  final String? fotoBase64; // legacy fallback (web only or before migration)
+  final String? fotoBase64; // legacy migration only
   final String? fotoNama;
-  final String status; // 'Tersimpan Lokal' | 'Menunggu Pengiriman' | 'Gagal Dikirim' | 'Ditolak Validasi'
+  final String? fotoSha256;
+  final bool requiresPhoto;
+  final String status; // 'Menunggu Pengiriman' | 'Gagal Dikirim' | 'Perlu Perbaikan' | 'Konflik ID' | 'Foto Hilang'
   final String? lastError;
   final int retryCount;
   final String? nextRetryAtIso;
@@ -365,6 +369,8 @@ class OfflineAduanItem {
     this.fotoPath,
     this.fotoBase64,
     this.fotoNama,
+    this.fotoSha256,
+    this.requiresPhoto = false,
     required this.status,
     this.lastError,
     this.retryCount = 0,
@@ -375,6 +381,8 @@ class OfflineAduanItem {
   OfflineAduanItem copyWith({
     String? fotoPath,
     String? fotoBase64,
+    String? fotoSha256,
+    bool? requiresPhoto,
     bool clearBase64 = false,
     String? status,
     String? lastError,
@@ -387,6 +395,8 @@ class OfflineAduanItem {
       fotoPath: fotoPath ?? this.fotoPath,
       fotoBase64: clearBase64 ? null : (fotoBase64 ?? this.fotoBase64),
       fotoNama: fotoNama,
+      fotoSha256: fotoSha256 ?? this.fotoSha256,
+      requiresPhoto: requiresPhoto ?? this.requiresPhoto,
       status: status ?? this.status,
       lastError: lastError,
       retryCount: retryCount ?? this.retryCount,
@@ -401,6 +411,8 @@ class OfflineAduanItem {
         'foto_path': fotoPath,
         'foto_base64': fotoBase64,
         'foto_nama': fotoNama,
+        'foto_sha256': fotoSha256,
+        'requires_photo': requiresPhoto,
         'status': status,
         'last_error': lastError,
         'retry_count': retryCount,
@@ -408,16 +420,51 @@ class OfflineAduanItem {
         'created_at_iso': createdAtIso,
       };
 
+  Map<String, Object?> toDbRow() => {
+        'client_submission_id': clientSubmissionId,
+        'payload_json': _encodePayload(payload),
+        'foto_path': fotoPath,
+        'foto_nama': fotoNama,
+        'foto_sha256': fotoSha256,
+        'requires_photo': requiresPhoto ? 1 : 0,
+        'status': status,
+        'last_error': lastError,
+        'retry_count': retryCount,
+        'next_retry_at_iso': nextRetryAtIso,
+        'created_at_iso': createdAtIso,
+      };
+
+  factory OfflineAduanItem.fromDbRow(Map<String, Object?> row) {
+    final decoded = _decodePayload(row['payload_json']?.toString());
+    return OfflineAduanItem(
+      clientSubmissionId: row['client_submission_id']?.toString() ?? '',
+      payload: decoded,
+      fotoPath: _nonEmpty(row['foto_path']),
+      fotoNama: _nonEmpty(row['foto_nama']),
+      fotoSha256: _nonEmpty(row['foto_sha256']),
+      requiresPhoto: ((row['requires_photo'] as num?)?.toInt() ?? 0) == 1,
+      status: _nonEmpty(row['status']) ?? 'Menunggu Pengiriman',
+      lastError: _nonEmpty(row['last_error']),
+      retryCount: (row['retry_count'] as num?)?.toInt() ?? 0,
+      nextRetryAtIso: _nonEmpty(row['next_retry_at_iso']),
+      createdAtIso: row['created_at_iso']?.toString() ?? DateTime.now().toIso8601String(),
+    );
+  }
+
   factory OfflineAduanItem.fromStorageJson(Map<String, dynamic> json) {
+    final fp = _nonEmpty(json['foto_path']);
+    final fb = _nonEmpty(json['foto_base64']);
     return OfflineAduanItem(
       clientSubmissionId: json['client_submission_id']?.toString() ?? '',
       payload: Map<String, dynamic>.from(
         (json['payload'] as Map?) ?? const {},
       ),
-      fotoPath: _nonEmpty(json['foto_path']),
-      fotoBase64: _nonEmpty(json['foto_base64']),
+      fotoPath: fp,
+      fotoBase64: fb,
       fotoNama: _nonEmpty(json['foto_nama']),
-      status: _nonEmpty(json['status']) ?? 'Tersimpan Lokal',
+      fotoSha256: _nonEmpty(json['foto_sha256']),
+      requiresPhoto: (json['requires_photo'] as bool?) ?? (fp != null || fb != null),
+      status: _nonEmpty(json['status']) ?? 'Menunggu Pengiriman',
       lastError: _nonEmpty(json['last_error']),
       retryCount: (json['retry_count'] as num?)?.toInt() ?? 0,
       nextRetryAtIso: _nonEmpty(json['next_retry_at_iso']),
@@ -529,6 +576,15 @@ String formatRupiah(int amount) {
     }
   }
   return amount < 0 ? '-Rp $buffer' : 'Rp $buffer';
+}
+
+String _encodePayload(Map<String, dynamic> payload) => jsonEncode(payload);
+
+Map<String, dynamic> _decodePayload(String? raw) {
+  if (raw == null || raw.isEmpty) return {};
+  final decoded = jsonDecode(raw);
+  if (decoded is Map) return Map<String, dynamic>.from(decoded);
+  return {};
 }
 
 String? _nonEmpty(dynamic value) {

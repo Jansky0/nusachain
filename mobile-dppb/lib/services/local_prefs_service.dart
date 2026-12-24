@@ -170,6 +170,13 @@ class LocalPrefsService {
     }
   }
 
+  static Future<void> hapusAntreanAduanLama() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyOfflineQueue);
+    } catch (_) {}
+  }
+
   static Future<void> hapusPreferensi() async {
     try {
       final prefs = await SharedPreferences.getInstance();

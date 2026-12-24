@@ -191,7 +191,9 @@ class _BeritaPageState extends State<BeritaPage> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Pelapor ${aduan.namaPelapor} (${aduan.wilayah}) · ${formatRupiah(aduan.hargaDilaporkan)} vs HET ${formatRupiah(aduan.hetAcuan)}',
+                                aduan.hetAcuan != null
+                                    ? 'Wilayah ${aduan.wilayah} · ${formatRupiah(aduan.hargaDilaporkan)} vs ${aduan.jenisHargaAcuan ?? 'HET'} ${formatRupiah(aduan.hetAcuan!)}'
+                                    : 'Wilayah ${aduan.wilayah} · ${formatRupiah(aduan.hargaDilaporkan)} (Harga acuan belum tersedia)',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.textSecondary,

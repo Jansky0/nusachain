@@ -176,7 +176,7 @@ class _LaporPageState extends State<LaporPage> {
     }
 
     setState(() => _submitting = true);
-    final sentToServer = await widget.api.submitAduan(
+    final result = await widget.api.submitAduan(
       namaPelapor: namaPelapor,
       noTeleponPelapor: noTelepon.isEmpty ? null : noTelepon,
       wilayah: _wilayahController.text.trim(),
@@ -195,6 +195,19 @@ class _LaporPageState extends State<LaporPage> {
     if (!mounted) return;
     setState(() {
       _submitting = false;
+    });
+
+    if (result.outcome == 'storage_failed') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.danger,
+          content: Text('Gagal menyimpan laporan di perangkat: ${result.message}'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
       _fotoBytes = null;
       _fotoNama = null;
     });
@@ -203,9 +216,11 @@ class _LaporPageState extends State<LaporPage> {
     _hargaController.clear();
     _keteranganController.clear();
 
-    final ticketCode = sentToServer && widget.api.aduans.isNotEmpty
-        ? widget.api.aduans.first.kodeTiket
-        : 'Tersimpan di perangkat';
+    final sentToServer = result.sent;
+    final ticketCode = result.kodeTiket ??
+        (sentToServer ? 'Terkonfirmasi Server' : 'Tersimpan di perangkat');
+    final isConflictOrValidation =
+        result.outcome == 'conflict' || result.outcome == 'validation_rejected';
 
     showDialog<void>(
       context: context,
@@ -218,12 +233,24 @@ class _LaporPageState extends State<LaporPage> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: sentToServer ? AppTheme.successSoft : AppTheme.warningSoft,
+                color: sentToServer
+                    ? AppTheme.successSoft
+                    : isConflictOrValidation
+                        ? AppTheme.dangerSoft
+                        : AppTheme.warningSoft,
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                sentToServer ? Icons.check_circle_outline : Icons.cloud_off,
-                color: sentToServer ? AppTheme.success : AppTheme.warning,
+                sentToServer
+                    ? Icons.check_circle_outline
+                    : isConflictOrValidation
+                        ? Icons.error_outline
+                        : Icons.cloud_off,
+                color: sentToServer
+                    ? AppTheme.success
+                    : isConflictOrValidation
+                        ? AppTheme.danger
+                        : AppTheme.warning,
                 size: 32,
               ),
             ),
@@ -231,7 +258,9 @@ class _LaporPageState extends State<LaporPage> {
             Text(
               sentToServer
                   ? 'Tiket Aduan Terkirim'
-                  : 'Tersimpan di Cache Offline',
+                  : isConflictOrValidation
+                      ? 'Perlu Tindakan pada Antrean'
+                      : 'Tersimpan Aman di Perangkat',
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
@@ -245,7 +274,7 @@ class _LaporPageState extends State<LaporPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '$komoditas di $pasar (${formatRupiah(harga)} vs HET ${formatRupiah(het)}) telah dicatat untuk verifikasi Satgas Pangan.',
+              result.message,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
             ),
@@ -694,7 +723,10 @@ class _LaporPageState extends State<LaporPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: item.status == 'Gagal Dikirim' || item.status == 'Ditolak Validasi'
+                              color: item.status == 'Gagal Dikirim' ||
+                                      item.status == 'Perlu Perbaikan' ||
+                                      item.status == 'Konflik ID' ||
+                                      item.status == 'Foto Hilang'
                                   ? AppTheme.dangerSoft
                                   : AppTheme.warningSoft,
                               borderRadius: BorderRadius.circular(20),
@@ -704,7 +736,10 @@ class _LaporPageState extends State<LaporPage> {
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
-                                color: item.status == 'Gagal Dikirim' || item.status == 'Ditolak Validasi'
+                                color: item.status == 'Gagal Dikirim' ||
+                                        item.status == 'Perlu Perbaikan' ||
+                                        item.status == 'Konflik ID' ||
+                                        item.status == 'Foto Hilang'
                                     ? AppTheme.danger
                                     : AppTheme.warning,
                               ),
@@ -725,19 +760,129 @@ class _LaporPageState extends State<LaporPage> {
                         ),
                       ],
                       const SizedBox(height: 6),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () =>
-                              widget.api.cancelQueuedAduan(item.clientSubmissionId),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppTheme.danger,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            minimumSize: Size.zero,
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        children: [
+                          if (item.status == 'Konflik ID')
+                            TextButton(
+                              onPressed: () => widget.api
+                                  .cloneQueuedItemWithNewId(item.clientSubmissionId),
+                              child: const Text(
+                                'Kirim sebagai Laporan Baru',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          if (item.status == 'Foto Hilang')
+                            TextButton(
+                              onPressed: () async {
+                                final picked = await _picker.pickImage(
+                                  source: ImageSource.gallery,
+                                  maxWidth: 1600,
+                                  imageQuality: 82,
+                                );
+                                if (picked == null) return;
+                                final b = await picked.readAsBytes();
+                                await widget.api.reattachPhotoToQueueItem(
+                                  item.clientSubmissionId,
+                                  b,
+                                  picked.name,
+                                );
+                              },
+                              child: const Text(
+                                'Pilih Ulang Foto',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          TextButton(
+                            onPressed: () =>
+                                widget.api.cancelQueuedAduan(item.clientSubmissionId),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.danger,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                            ),
+                            child: const Text(
+                              'Batalkan & Hapus Lokal',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
                           ),
-                          child: const Text('Batalkan & Hapus Lokal', style: TextStyle(fontSize: 11.5)),
-                        ),
+                        ],
                       ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (widget.api.savedTickets.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Tiket Saya (${widget.api.savedTickets.length})',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                TextButton.icon(
+                  onPressed: () => widget.api.refreshSavedTickets(),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Perbarui Status'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...widget.api.savedTickets.map(
+              (ticket) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: StyledCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            ticket.kodeTiket,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.primaryDark,
+                            ),
+                          ),
+                          _ReportStatusPill(status: ticket.statusVerifikasi),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${ticket.namaKomoditas} · ${ticket.lokasiPasar}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        ticket.hetAcuan != null
+                            ? '${formatRupiah(ticket.hargaDilaporkan)} (acuan ${formatRupiah(ticket.hetAcuan!)})'
+                            : '${formatRupiah(ticket.hargaDilaporkan)} (Harga acuan belum tersedia)',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      if (ticket.ringkasanPublik != null &&
+                          ticket.ringkasanPublik!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          ticket.ringkasanPublik!,
+                          style: const TextStyle(fontSize: 12, color: AppTheme.primaryDark),
+                        ),
+                      ],
+                      if (ticket.statusVerifikasi == 'Ditolak' &&
+                          ticket.alasanPenolakan != null &&
+                          ticket.alasanPenolakan!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Alasan penolakan: ${ticket.alasanPenolakan!}',
+                          style: const TextStyle(fontSize: 12, color: AppTheme.danger),
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -8,10 +8,60 @@ import 'package:nusachain_mobile/screens/lapor_page.dart';
 import 'package:nusachain_mobile/screens/logistik_page.dart';
 import 'package:nusachain_mobile/services/api_service.dart';
 import 'package:nusachain_mobile/services/local_prefs_service.dart';
+import 'package:nusachain_mobile/services/offline_queue_db.dart';
 import 'package:nusachain_mobile/widgets/nusachain_logo.dart';
 import 'package:nusachain_mobile/widgets/price_trend_chart.dart';
 import 'package:nusachain_mobile/widgets/styled_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _InMemoryQueueDb extends OfflineQueueDb {
+  final Map<String, OfflineAduanItem> _items = {};
+  final Map<String, SavedTicket> _tickets = {};
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  bool get shouldCleanupOrphans => false;
+
+  @override
+  Future<void> upsertQueueItem(OfflineAduanItem item) async {
+    _items[item.clientSubmissionId] = item;
+  }
+
+  @override
+  Future<List<OfflineAduanItem>> getAllQueueItems() async => _items.values.toList();
+
+  @override
+  Future<OfflineAduanItem?> getQueueItem(String clientSubmissionId) async =>
+      _items[clientSubmissionId];
+
+  @override
+  Future<void> updateQueueItem(OfflineAduanItem item) async {
+    _items[item.clientSubmissionId] = item;
+  }
+
+  @override
+  Future<void> deleteQueueItem(String clientSubmissionId) async {
+    _items.remove(clientSubmissionId);
+  }
+
+  @override
+  Future<void> upsertSavedTicket(SavedTicket ticket) async {
+    _tickets[ticket.kodeTiket] = ticket;
+  }
+
+  @override
+  Future<List<SavedTicket>> getSavedTickets() async => _tickets.values.toList();
+
+  @override
+  Future<({int migrated, bool clearedLegacy, String? error})> migrateFromLegacyPrefs() async {
+    return (migrated: 0, clearedLegacy: false, error: null);
+  }
+
+  @override
+  Future<void> close() async {}
+}
 
 Future<void> _seedRealisticCachedServerData() async {
   await LocalPrefsService.simpanCache(
@@ -113,7 +163,12 @@ Future<void> _seedRealisticCachedServerData() async {
 }
 
 void main() {
-  setUp(() {
+  ApiService makeApi() => ApiService(
+        initialBaseUrl: 'http://127.0.0.1:9999/api/v1',
+        queueDb: _InMemoryQueueDb(),
+      );
+
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -121,7 +176,7 @@ void main() {
       'Full citizen flow loads real cached data offline without fake seed',
       (WidgetTester tester) async {
     await _seedRealisticCachedServerData();
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final api = makeApi();
 
     await tester.pumpWidget(
       NusaChainApp(
@@ -252,8 +307,8 @@ void main() {
   });
 
   test('Offline submission persists in queue without losing report when server unreachable', () async {
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
-    final sent = await api.submitAduan(
+    final api = makeApi();
+    final result = await api.submitAduan(
       namaPelapor: 'Warga Offline',
       wilayah: 'Kalabahi (Alor)',
       lokasiPasar: 'Pasar Lipa',
@@ -262,13 +317,10 @@ void main() {
       hetAcuan: 12500,
     );
 
-    expect(sent, isFalse);
+    expect(result.sent, isFalse);
+    expect(result.outcome, 'queued');
     expect(api.pendingQueue.length, 1);
-    expect(api.pendingQueue.first.status, 'Menunggu Pengiriman');
-
-    final stored = await LocalPrefsService.ambilAntreanAduan();
-    expect(stored.length, 1);
-    expect(stored.first['client_submission_id'], api.pendingQueue.first.clientSubmissionId);
+    expect(api.pendingQueue.first.status, 'Gagal Dikirim');
   });
 
   testWidgets('PriceTrendChart shows honest empty state when history unavailable',
@@ -298,7 +350,7 @@ void main() {
   testWidgets(
       'First launch OnboardingLocationPage saves region/profile then enters Splash and MainTabPage',
       (WidgetTester tester) async {
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final api = makeApi();
 
     await tester.pumpWidget(
       NusaChainApp(
@@ -334,7 +386,7 @@ void main() {
   testWidgets('LogistikPage FutureBuilder renders cached vessel data cleanly',
       (WidgetTester tester) async {
     await _seedRealisticCachedServerData();
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final api = makeApi();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -352,7 +404,7 @@ void main() {
 
   testWidgets('LaporPage starts without demo prefill and shows photo upload controls',
       (WidgetTester tester) async {
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final api = makeApi();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -377,7 +429,7 @@ void main() {
   });
 
   test('Offline queue supports cancel and tracks retry metadata', () async {
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final api = makeApi();
     await api.submitAduan(
       namaPelapor: 'Warga Cancel',
       wilayah: 'Kalabahi (Alor)',
@@ -402,7 +454,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _seedRealisticCachedServerData();
-    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+    final api = makeApi();
     await api.loadSavedPreferences();
 
     await tester.pumpWidget(

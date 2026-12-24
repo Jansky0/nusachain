@@ -1,9 +1,28 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/nusachain_models.dart';
 import 'local_prefs_service.dart';
 import 'offline_attachment_store.dart';
+import 'offline_queue_db.dart';
+
+class SubmitResult {
+  final String outcome; // 'sent' | 'queued' | 'storage_failed' | 'validation_rejected' | 'conflict'
+  final String clientSubmissionId;
+  final String? kodeTiket;
+  final String message;
+
+  const SubmitResult({
+    required this.outcome,
+    required this.clientSubmissionId,
+    this.kodeTiket,
+    required this.message,
+  });
+
+  bool get sent => outcome == 'sent';
+  bool get savedLocally => outcome == 'queued' || outcome == 'validation_rejected' || outcome == 'conflict';
+}
 
 class ApiService extends ChangeNotifier {
   static const List<Duration> _retryBackoffs = [
@@ -15,6 +34,10 @@ class ApiService extends ChangeNotifier {
   ];
 
   String _baseUrl;
+  final http.Client _httpClient;
+  final OfflineQueueDb _queueDb;
+  final Set<String> _cancelledDuringSync = {};
+
   bool isOffline = false;
   bool isLoading = false;
   bool isSyncingQueue = false;
@@ -30,9 +53,15 @@ class ApiService extends ChangeNotifier {
   List<AduanHarga> aduans = [];
   List<BeritaLaporan> beritas = [];
   List<OfflineAduanItem> pendingQueue = [];
+  List<SavedTicket> savedTickets = [];
 
-  ApiService({String? initialBaseUrl})
-      : _baseUrl = initialBaseUrl ?? _defaultBaseUrl();
+  ApiService({
+    String? initialBaseUrl,
+    http.Client? httpClient,
+    OfflineQueueDb? queueDb,
+  })  : _baseUrl = initialBaseUrl ?? _defaultBaseUrl(),
+        _httpClient = httpClient ?? http.Client(),
+        _queueDb = queueDb ?? OfflineQueueDb();
 
   static String _defaultBaseUrl() {
     const envUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
@@ -47,6 +76,8 @@ class ApiService extends ChangeNotifier {
 
   String get baseUrl => _baseUrl;
 
+  OfflineQueueDb get queueDb => _queueDb;
+
   Future<String?> loadSavedPreferences() async {
     if (!kReleaseMode) {
       final savedUrl = await LocalPrefsService.ambilBaseUrl();
@@ -59,54 +90,40 @@ class ApiService extends ChangeNotifier {
       activeKawasan = savedKawasan == 'Semua Wilayah' ? null : savedKawasan;
     }
     await _loadCacheFromDisk();
-    await _loadQueueFromDisk();
-    await _migrateLegacyBase64Queue();
+    await _loadQueueAndTicketsFromDb();
     notifyListeners();
     return savedKawasan;
   }
 
-  Future<void> _loadQueueFromDisk() async {
+  Future<void> _loadQueueAndTicketsFromDb() async {
+    if (_queueDb.isSupported) {
+      try {
+        await _queueDb.migrateFromLegacyPrefs();
+        pendingQueue = await _queueDb.getAllQueueItems();
+        savedTickets = await _queueDb.getSavedTickets();
+        if (_queueDb.shouldCleanupOrphans) {
+          final activePaths = pendingQueue
+              .map((e) => e.fotoPath)
+              .whereType<String>()
+              .where((p) => p.isNotEmpty)
+              .toSet();
+          await OfflineAttachmentStore.cleanupOrphanFiles(activePaths);
+        }
+        return;
+      } catch (e) {
+        lastError = 'Gagal memuat antrean lokal: $e';
+      }
+    }
+    // Web fallback (sqflite unavailable on web)
     final raw = await LocalPrefsService.ambilAntreanAduan();
     pendingQueue = raw.map(OfflineAduanItem.fromStorageJson).toList();
   }
 
-  Future<void> _saveQueueToDisk() async {
-    await LocalPrefsService.simpanAntreanAduan(
-      pendingQueue.map((e) => e.toStorageJson()).toList(),
-    );
-  }
-
-  /// Safely migrate legacy Base64 photos in SharedPreferences into private files.
-  /// Clears Base64 ONLY after file copy size is verified.
-  Future<void> _migrateLegacyBase64Queue() async {
-    if (kIsWeb || pendingQueue.isEmpty) return;
-    var changed = false;
-    final updated = <OfflineAduanItem>[];
-
-    for (final item in pendingQueue) {
-      if (item.fotoPath == null && item.fotoBase64 != null && item.fotoBase64!.isNotEmpty) {
-        try {
-          final bytes = base64Decode(item.fotoBase64!);
-          final savedPath = await OfflineAttachmentStore.saveBytes(
-            item.clientSubmissionId,
-            _sanitizePhotoFilename(item.fotoNama),
-            bytes,
-          );
-          if (savedPath != null) {
-            updated.add(item.copyWith(fotoPath: savedPath, clearBase64: true));
-            changed = true;
-            continue;
-          }
-        } catch (_) {
-          // Keep original entry intact so data is never lost.
-        }
-      }
-      updated.add(item);
-    }
-
-    if (changed) {
-      pendingQueue = updated;
-      await _saveQueueToDisk();
+  Future<void> _persistQueueFallbackWeb() async {
+    if (!_queueDb.isSupported) {
+      await LocalPrefsService.simpanAntreanAduan(
+        pendingQueue.map((e) => e.toStorageJson()).toList(),
+      );
     }
   }
 
@@ -187,8 +204,7 @@ class ApiService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _loadQueueFromDisk();
-      await _migrateLegacyBase64Queue();
+      await _loadQueueAndTicketsFromDb();
       var loaded = await _fetchFrom(_baseUrl, query);
       if (!loaded &&
           !kReleaseMode &&
@@ -205,6 +221,9 @@ class ApiService extends ChangeNotifier {
       if (loaded) {
         if (pendingQueue.isNotEmpty) {
           await syncPendingAduans();
+        }
+        if (savedTickets.isNotEmpty) {
+          await refreshSavedTickets();
         }
       } else {
         await _loadCacheFromDisk();
@@ -228,11 +247,11 @@ class ApiService extends ChangeNotifier {
   Future<bool> _fetchFrom(String targetUrl, String query) async {
     try {
       final responses = await Future.wait([
-        http.get(Uri.parse('$targetUrl/summary$query')).timeout(const Duration(seconds: 6)),
-        http.get(Uri.parse('$targetUrl/logistik$query')).timeout(const Duration(seconds: 6)),
-        http.get(Uri.parse('$targetUrl/komoditas$query')).timeout(const Duration(seconds: 6)),
-        http.get(Uri.parse('$targetUrl/aduan$query')).timeout(const Duration(seconds: 6)),
-        http.get(Uri.parse('$targetUrl/berita$query')).timeout(const Duration(seconds: 6)),
+        _httpClient.get(Uri.parse('$targetUrl/summary$query')).timeout(const Duration(seconds: 6)),
+        _httpClient.get(Uri.parse('$targetUrl/logistik$query')).timeout(const Duration(seconds: 6)),
+        _httpClient.get(Uri.parse('$targetUrl/komoditas$query')).timeout(const Duration(seconds: 6)),
+        _httpClient.get(Uri.parse('$targetUrl/aduan$query')).timeout(const Duration(seconds: 6)),
+        _httpClient.get(Uri.parse('$targetUrl/berita$query')).timeout(const Duration(seconds: 6)),
       ]);
 
       if (responses.every((r) => r.statusCode == 200)) {
@@ -294,7 +313,7 @@ class ApiService extends ChangeNotifier {
         : '';
 
     try {
-      final response = await http
+      final response = await _httpClient
           .get(
             Uri.parse('$_baseUrl/logistik$query'),
             headers: {
@@ -336,18 +355,32 @@ class ApiService extends ChangeNotifier {
     return kapals.where((k) => k.kawasan == filterKawasan).toList();
   }
 
-  Future<bool> submitAduan({
+  static String generateClientSubmissionId() {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int start, int end) =>
+        bytes.sublist(start, end).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex(0, 4)}-${hex(4, 6)}-${hex(6, 8)}-${hex(8, 10)}-${hex(10, 16)}';
+  }
+
+  /// Crash-safe submission: ALWAYS persists attachment + SQLite queue row BEFORE first HTTP request.
+  /// Never reports saved if disk/DB persistence fails.
+  Future<SubmitResult> submitAduan({
     required String namaPelapor,
     String? noTeleponPelapor,
     required String wilayah,
     required String lokasiPasar,
     required String namaKomoditas,
     required int hargaDilaporkan,
-    required int hetAcuan,
+    int? hetAcuan,
+    String satuan = 'kg',
     String? kawasan,
     String? keterangan,
     Uint8List? fotoBytes,
     String? fotoNama,
+    String? existingSubmissionId,
   }) async {
     final resolvedKawasan =
         (kawasan != null && kawasan.trim().isNotEmpty)
@@ -359,8 +392,7 @@ class ApiService extends ChangeNotifier {
             : null;
     final cleanFotoNama = _sanitizePhotoFilename(fotoNama);
     final hasPhoto = fotoBytes != null && fotoBytes.isNotEmpty;
-    final submissionId =
-        'nc-${DateTime.now().microsecondsSinceEpoch}-${lokasiPasar.hashCode.abs()}';
+    final submissionId = existingSubmissionId ?? generateClientSubmissionId();
 
     final aduanDraft = AduanHarga(
       id: 0,
@@ -370,6 +402,7 @@ class ApiService extends ChangeNotifier {
       wilayah: wilayah,
       lokasiPasar: lokasiPasar,
       namaKomoditas: namaKomoditas,
+      satuan: satuan,
       hargaDilaporkan: hargaDilaporkan,
       hetAcuan: hetAcuan,
       keterangan: keterangan,
@@ -383,147 +416,491 @@ class ApiService extends ChangeNotifier {
       'reported_at': DateTime.now().toIso8601String(),
     };
 
-    final result = await _sendAduanPayload(
-      payload: payload,
-      fotoBytes: fotoBytes,
-      fotoNama: cleanFotoNama,
-    );
-
-    if (result.ok) {
-      lastError = null;
-      await refreshAll();
-      return true;
-    }
-
-    // Store photo privately on disk (non-web), falling back to base64 only on Web.
     String? savedFotoPath;
+    String? fotoSha256;
     String? fallbackBase64;
+
+    // 1. Persist attachment privately FIRST before touching the network.
     if (hasPhoto) {
-      savedFotoPath = await OfflineAttachmentStore.saveBytes(
-        submissionId,
-        cleanFotoNama,
-        fotoBytes,
-      );
-      if (savedFotoPath == null) {
-        fallbackBase64 = base64Encode(fotoBytes);
+      try {
+        if (_queueDb.isSupported || OfflineAttachmentStore.hasDirectoryOverride) {
+          final saved = await OfflineAttachmentStore.saveBytesStrict(
+            submissionId,
+            cleanFotoNama,
+            fotoBytes,
+          );
+          savedFotoPath = saved.path;
+          fotoSha256 = saved.sha256Hex;
+        } else {
+          fallbackBase64 = base64Encode(fotoBytes);
+          fotoSha256 = OfflineAttachmentStore.computeSha256(fotoBytes);
+        }
+      } on OfflineStorageException catch (e) {
+        lastError = e.message;
+        notifyListeners();
+        return SubmitResult(
+          outcome: 'storage_failed',
+          clientSubmissionId: submissionId,
+          message: e.message,
+        );
       }
     }
 
+    // 2. Persist queue item transactionally in SQLite BEFORE first network call.
     final queuedItem = OfflineAduanItem(
       clientSubmissionId: submissionId,
       payload: payload,
       fotoPath: savedFotoPath,
       fotoBase64: fallbackBase64,
       fotoNama: hasPhoto ? cleanFotoNama : null,
-      status: result.validationRejected ? 'Ditolak Validasi' : 'Menunggu Pengiriman',
-      lastError: result.validationRejected
-          ? 'Data ditolak server (kode ${result.statusCode}). Perbaiki lalu kirim ulang.'
-          : 'Koneksi tidak tersedia. Laporan disimpan aman di perangkat.',
-      retryCount: result.validationRejected ? 5 : 0,
-      nextRetryAtIso: DateTime.now().add(_retryBackoffs.first).toIso8601String(),
+      fotoSha256: fotoSha256,
+      requiresPhoto: hasPhoto,
+      status: 'Menunggu Pengiriman',
+      lastError: null,
+      retryCount: 0,
+      nextRetryAtIso: DateTime.now().toIso8601String(),
       createdAtIso: DateTime.now().toIso8601String(),
     );
-    pendingQueue.insert(0, queuedItem);
-    await _saveQueueToDisk();
-    isOffline = !result.validationRejected;
-    lastError = queuedItem.lastError;
+
+    try {
+      if (_queueDb.isSupported) {
+        await _queueDb.upsertQueueItem(queuedItem);
+        pendingQueue = await _queueDb.getAllQueueItems();
+      } else {
+        pendingQueue.insert(0, queuedItem);
+        await _persistQueueFallbackWeb();
+      }
+    } catch (e) {
+      await OfflineAttachmentStore.deleteFile(savedFotoPath);
+      final msg = 'Gagal menyimpan draf ke database lokal: $e';
+      lastError = msg;
+      notifyListeners();
+      return SubmitResult(
+        outcome: 'storage_failed',
+        clientSubmissionId: submissionId,
+        message: msg,
+      );
+    }
     notifyListeners();
-    return false;
+
+    // 3. Attempt immediate delivery using the persisted item & verified bytes.
+    final result = await _sendAduanPayload(
+      payload: payload,
+      fotoBytes: fotoBytes,
+      fotoNama: cleanFotoNama,
+    );
+
+    if (result.ok && _isServerReceiptVerified(result, requiresPhoto: hasPhoto)) {
+      await _recordConfirmedTicketAndRemoveQueueItem(queuedItem, result);
+      isOffline = false;
+      lastError = null;
+      notifyListeners();
+      return SubmitResult(
+        outcome: 'sent',
+        clientSubmissionId: submissionId,
+        kodeTiket: result.kodeTiket,
+        message: result.message ?? 'Aduan harga berhasil diterima server.',
+      );
+    }
+
+    final updated = _buildFailedQueueState(queuedItem, result, DateTime.now());
+    await _updateItemInStore(updated);
+
+    final outcome = result.isConflict
+        ? 'conflict'
+        : result.validationRejected
+            ? 'validation_rejected'
+            : 'queued';
+    isOffline = outcome == 'queued';
+    lastError = updated.lastError;
+    notifyListeners();
+
+    return SubmitResult(
+      outcome: outcome,
+      clientSubmissionId: submissionId,
+      message: updated.lastError ?? 'Laporan tersimpan lokal untuk dikirim ulang.',
+    );
+  }
+
+  Future<void> _updateItemInStore(OfflineAduanItem updated) async {
+    if (_queueDb.isSupported) {
+      await _queueDb.updateQueueItem(updated);
+      pendingQueue = await _queueDb.getAllQueueItems();
+    } else {
+      final idx = pendingQueue.indexWhere((e) => e.clientSubmissionId == updated.clientSubmissionId);
+      if (idx >= 0) {
+        pendingQueue[idx] = updated;
+      }
+      await _persistQueueFallbackWeb();
+    }
+  }
+
+  bool _isServerReceiptVerified(_SendOutcome result, {required bool requiresPhoto}) {
+    if (result.kodeTiket == null || result.kodeTiket!.trim().isEmpty) {
+      return false;
+    }
+    if (requiresPhoto && result.serverHasFoto != true) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _recordConfirmedTicketAndRemoveQueueItem(
+    OfflineAduanItem item,
+    _SendOutcome result,
+  ) async {
+    if (_queueDb.isSupported && result.kodeTiket != null && result.kodeTiket!.isNotEmpty) {
+      final ticket = SavedTicket(
+        kodeTiket: result.kodeTiket!,
+        trackingToken: result.trackingToken ?? '',
+        clientSubmissionId: item.clientSubmissionId,
+        wilayah: item.payload['wilayah']?.toString() ?? '-',
+        namaKomoditas: item.payload['nama_komoditas']?.toString() ?? '-',
+        lokasiPasar: item.payload['lokasi_pasar']?.toString() ?? '-',
+        hargaDilaporkan: (item.payload['harga_dilaporkan'] as num?)?.toInt() ?? 0,
+        hetAcuan: result.serverHetAcuan,
+        statusAcuan: result.serverStatusAcuan ?? 'Belum Tersedia',
+        statusVerifikasi: result.serverStatusVerifikasi ?? 'Menunggu Verifikasi',
+        ringkasanPublik: result.serverRingkasanPublik,
+        hasFoto: result.serverHasFoto ?? item.requiresPhoto,
+        updatedAtIso: DateTime.now().toIso8601String(),
+      );
+      if (ticket.trackingToken.isNotEmpty) {
+        await _queueDb.upsertSavedTicket(ticket);
+      }
+      await _queueDb.deleteQueueItem(item.clientSubmissionId);
+      pendingQueue = await _queueDb.getAllQueueItems();
+      savedTickets = await _queueDb.getSavedTickets();
+    } else {
+      pendingQueue.removeWhere((e) => e.clientSubmissionId == item.clientSubmissionId);
+      await _persistQueueFallbackWeb();
+    }
+
+    await OfflineAttachmentStore.deleteFile(item.fotoPath);
+  }
+
+  OfflineAduanItem _buildFailedQueueState(
+    OfflineAduanItem item,
+    _SendOutcome result,
+    DateTime now,
+  ) {
+    if (result.isConflict) {
+      return item.copyWith(
+        status: 'Konflik ID',
+        retryCount: _retryBackoffs.length,
+        lastError: result.message ??
+            'ID pengiriman bentrok dengan laporan berbeda (409). Kirim sebagai laporan baru atau batalkan.',
+      );
+    }
+    if (result.validationRejected) {
+      return item.copyWith(
+        status: 'Perlu Perbaikan',
+        retryCount: _retryBackoffs.length,
+        lastError: result.message ??
+            'Data ditolak validasi server (${result.statusCode}). Perbaiki lalu kirim ulang.',
+      );
+    }
+    if (result.ok && result.kodeTiket == null) {
+      return item.copyWith(
+        status: 'Gagal Dikirim',
+        retryCount: item.retryCount + 1,
+        nextRetryAtIso: now.add(_retryBackoffs.first).toIso8601String(),
+        lastError: 'Respons server tidak lengkap (tiket belum terkonfirmasi). Salinan lokal tetap disimpan aman.',
+      );
+    }
+    if (result.ok && item.requiresPhoto && result.serverHasFoto != true) {
+      return item.copyWith(
+        status: 'Gagal Dikirim',
+        retryCount: item.retryCount + 1,
+        nextRetryAtIso: now.add(_retryBackoffs.first).toIso8601String(),
+        lastError: 'Server belum mengonfirmasi lampiran foto. Salinan lokal tetap dipertahankan.',
+      );
+    }
+    final nextCount = item.retryCount + 1;
+    final delayIdx = nextCount.clamp(1, _retryBackoffs.length) - 1;
+    return item.copyWith(
+      status: 'Gagal Dikirim',
+      retryCount: nextCount,
+      nextRetryAtIso: now.add(_retryBackoffs[delayIdx]).toIso8601String(),
+      lastError: 'Gagal terkirim (percobaan $nextCount/${_retryBackoffs.length}). Disimpan aman untuk dikirim ulang.',
+    );
   }
 
   Future<void> cancelQueuedAduan(String clientSubmissionId) async {
-    final idx = pendingQueue.indexWhere((e) => e.clientSubmissionId == clientSubmissionId);
-    if (idx < 0) return;
-    final target = pendingQueue[idx];
-    await OfflineAttachmentStore.deleteFile(target.fotoPath);
-    pendingQueue.removeAt(idx);
-    await _saveQueueToDisk();
+    _cancelledDuringSync.add(clientSubmissionId);
+    OfflineAduanItem? target;
+    if (_queueDb.isSupported) {
+      target = await _queueDb.getQueueItem(clientSubmissionId);
+      await _queueDb.deleteQueueItem(clientSubmissionId);
+      pendingQueue = await _queueDb.getAllQueueItems();
+    } else {
+      final idx = pendingQueue.indexWhere((e) => e.clientSubmissionId == clientSubmissionId);
+      if (idx >= 0) {
+        target = pendingQueue.removeAt(idx);
+        await _persistQueueFallbackWeb();
+      }
+    }
+    await OfflineAttachmentStore.deleteFile(target?.fotoPath);
     notifyListeners();
+  }
+
+  /// Clone a conflicted (409) item with a fresh client_submission_id so the original is never overwritten.
+  Future<void> cloneQueuedItemWithNewId(String oldClientSubmissionId) async {
+    final oldItem = _queueDb.isSupported
+        ? await _queueDb.getQueueItem(oldClientSubmissionId)
+        : pendingQueue.where((e) => e.clientSubmissionId == oldClientSubmissionId).firstOrNull;
+    if (oldItem == null) return;
+
+    final newId = generateClientSubmissionId();
+    final newPayload = Map<String, dynamic>.from(oldItem.payload)
+      ..['client_submission_id'] = newId
+      ..['reported_at'] = DateTime.now().toIso8601String();
+
+    String? newPath;
+    String? newSha = oldItem.fotoSha256;
+    if (oldItem.fotoPath != null && oldItem.fotoPath!.isNotEmpty) {
+      final read = await OfflineAttachmentStore.readAndVerify(
+        oldItem.fotoPath,
+        expectedSha256: oldItem.fotoSha256,
+      );
+      if (read.missingOrCorrupt || read.bytes == null) {
+        await _updateItemInStore(
+          oldItem.copyWith(
+            status: 'Foto Hilang',
+            lastError: read.error ?? 'Foto tidak tersedia untuk disalin ulang.',
+          ),
+        );
+        notifyListeners();
+        return;
+      }
+      final saved = await OfflineAttachmentStore.saveBytesStrict(
+        newId,
+        oldItem.fotoNama ?? 'bukti_harga.jpg',
+        read.bytes!,
+      );
+      newPath = saved.path;
+      newSha = saved.sha256Hex;
+    }
+
+    final cloned = OfflineAduanItem(
+      clientSubmissionId: newId,
+      payload: newPayload,
+      fotoPath: newPath,
+      fotoNama: oldItem.fotoNama,
+      fotoSha256: newSha,
+      requiresPhoto: oldItem.requiresPhoto,
+      status: 'Menunggu Pengiriman',
+      retryCount: 0,
+      nextRetryAtIso: DateTime.now().toIso8601String(),
+      createdAtIso: DateTime.now().toIso8601String(),
+    );
+
+    if (_queueDb.isSupported) {
+      await _queueDb.upsertQueueItem(cloned);
+      await _queueDb.deleteQueueItem(oldClientSubmissionId);
+      pendingQueue = await _queueDb.getAllQueueItems();
+    } else {
+      pendingQueue.removeWhere((e) => e.clientSubmissionId == oldClientSubmissionId);
+      pendingQueue.insert(0, cloned);
+      await _persistQueueFallbackWeb();
+    }
+    await OfflineAttachmentStore.deleteFile(oldItem.fotoPath);
+    notifyListeners();
+  }
+
+  Future<bool> reattachPhotoToQueueItem(
+    String clientSubmissionId,
+    Uint8List bytes,
+    String filename,
+  ) async {
+    final item = _queueDb.isSupported
+        ? await _queueDb.getQueueItem(clientSubmissionId)
+        : pendingQueue.where((e) => e.clientSubmissionId == clientSubmissionId).firstOrNull;
+    if (item == null) return false;
+
+    try {
+      final cleanName = _sanitizePhotoFilename(filename);
+      final saved = await OfflineAttachmentStore.saveBytesStrict(
+        clientSubmissionId,
+        cleanName,
+        bytes,
+      );
+      final updated = item.copyWith(
+        fotoPath: saved.path,
+        fotoSha256: saved.sha256Hex,
+        requiresPhoto: true,
+        status: 'Menunggu Pengiriman',
+        retryCount: 0,
+        nextRetryAtIso: DateTime.now().toIso8601String(),
+        lastError: null,
+      );
+      await _updateItemInStore(updated);
+      notifyListeners();
+      return true;
+    } on OfflineStorageException catch (e) {
+      lastError = e.message;
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<int> syncPendingAduans({bool forceManual = false}) async {
-    if (isSyncingQueue || pendingQueue.isEmpty) return 0;
+    if (isSyncingQueue) return 0;
     isSyncingQueue = true;
+    _cancelledDuringSync.clear();
     notifyListeners();
 
     var syncedCount = 0;
-    final remaining = <OfflineAduanItem>[];
-    final now = DateTime.now();
+    try {
+      final snapshot = _queueDb.isSupported
+          ? await _queueDb.getAllQueueItems()
+          : List<OfflineAduanItem>.from(pendingQueue);
+      if (snapshot.isEmpty) return 0;
 
-    for (final item in pendingQueue) {
-      if (!forceManual && item.status == 'Ditolak Validasi') {
-        remaining.add(item);
-        continue;
-      }
-      if (!forceManual && item.retryCount >= _retryBackoffs.length) {
-        remaining.add(item);
-        continue;
-      }
-      if (!forceManual && item.nextRetryAtIso != null) {
-        final nextAt = DateTime.tryParse(item.nextRetryAtIso!);
-        if (nextAt != null && now.isBefore(nextAt)) {
-          remaining.add(item);
+      final now = DateTime.now();
+
+      for (final item in snapshot) {
+        if (_cancelledDuringSync.contains(item.clientSubmissionId)) {
           continue;
         }
-      }
+        if (!forceManual &&
+            (item.status == 'Perlu Perbaikan' ||
+                item.status == 'Konflik ID' ||
+                item.status == 'Foto Hilang')) {
+          continue;
+        }
+        if (!forceManual && item.retryCount >= _retryBackoffs.length) {
+          continue;
+        }
+        if (!forceManual && item.nextRetryAtIso != null) {
+          final nextAt = DateTime.tryParse(item.nextRetryAtIso!);
+          if (nextAt != null && now.isBefore(nextAt)) {
+            continue;
+          }
+        }
 
-      Uint8List? bytes;
-      if (item.fotoPath != null && item.fotoPath!.isNotEmpty) {
-        bytes = await OfflineAttachmentStore.readBytes(item.fotoPath!);
-      }
-      if (bytes == null && item.fotoBase64 != null && item.fotoBase64!.isNotEmpty) {
-        try {
-          bytes = base64Decode(item.fotoBase64!);
-        } catch (_) {
-          bytes = null;
+        Uint8List? bytes;
+        if (item.requiresPhoto) {
+          if (item.fotoPath != null && item.fotoPath!.isNotEmpty) {
+            final read = await OfflineAttachmentStore.readAndVerify(
+              item.fotoPath,
+              expectedSha256: item.fotoSha256,
+            );
+            if (read.missingOrCorrupt || read.bytes == null) {
+              // NEVER silently send without required photo!
+              await _updateItemInStore(
+                item.copyWith(
+                  status: 'Foto Hilang',
+                  lastError:
+                      '${read.error ?? 'Foto tidak dapat dibaca.'} Pilih ulang foto atau batalkan laporan.',
+                ),
+              );
+              continue;
+            }
+            bytes = read.bytes;
+          } else if (item.fotoBase64 != null && item.fotoBase64!.isNotEmpty) {
+            try {
+              bytes = base64Decode(item.fotoBase64!);
+            } catch (_) {
+              await _updateItemInStore(
+                item.copyWith(
+                  status: 'Foto Hilang',
+                  lastError: 'Foto lampiran rusak. Pilih ulang foto atau batalkan laporan.',
+                ),
+              );
+              continue;
+            }
+          } else {
+            await _updateItemInStore(
+              item.copyWith(
+                status: 'Foto Hilang',
+                lastError: 'Foto bukti sebelumnya hilang. Pilih ulang foto atau batalkan laporan.',
+              ),
+            );
+            continue;
+          }
+        }
+
+        final result = await _sendAduanPayload(
+          payload: item.payload,
+          fotoBytes: bytes,
+          fotoNama: item.fotoNama,
+        );
+
+        // Respect concurrent cancellation that occurred during HTTP request.
+        if (_cancelledDuringSync.contains(item.clientSubmissionId)) {
+          continue;
+        }
+
+        if (result.ok && _isServerReceiptVerified(result, requiresPhoto: item.requiresPhoto)) {
+          await _recordConfirmedTicketAndRemoveQueueItem(item, result);
+          syncedCount++;
+        } else {
+          final updated = _buildFailedQueueState(item, result, now);
+          await _updateItemInStore(updated);
         }
       }
 
-      final result = await _sendAduanPayload(
-        payload: item.payload,
-        fotoBytes: bytes,
-        fotoNama: item.fotoNama,
-      );
-
-      if (result.ok) {
-        await OfflineAttachmentStore.deleteFile(item.fotoPath);
-        syncedCount++;
-      } else if (result.validationRejected) {
-        remaining.add(
-          item.copyWith(
-            status: 'Ditolak Validasi',
-            retryCount: _retryBackoffs.length,
-            lastError: 'Ditolak server (kode ${result.statusCode}). Perlu perbaikan atau pembatalan.',
-          ),
-        );
-      } else {
-        final nextCount = item.retryCount + 1;
-        final delayIdx = nextCount.clamp(1, _retryBackoffs.length) - 1;
-        remaining.add(
-          item.copyWith(
-            status: 'Gagal Dikirim',
-            retryCount: nextCount,
-            nextRetryAtIso: now.add(_retryBackoffs[delayIdx]).toIso8601String(),
-            lastError: 'Gagal terkirim (percobaan $nextCount/${_retryBackoffs.length}).',
-          ),
-        );
+      if (_queueDb.isSupported) {
+        pendingQueue = await _queueDb.getAllQueueItems();
       }
+      return syncedCount;
+    } finally {
+      isSyncingQueue = false;
+      notifyListeners();
     }
-
-    pendingQueue = remaining;
-    await _saveQueueToDisk();
-    isSyncingQueue = false;
-    notifyListeners();
-    return syncedCount;
   }
 
-  Future<({bool ok, bool validationRejected, int statusCode})> _sendAduanPayload({
+  Future<void> refreshSavedTickets() async {
+    if (!_queueDb.isSupported || savedTickets.isEmpty) return;
+    var updatedAny = false;
+    for (final ticket in List<SavedTicket>.from(savedTickets)) {
+      if (ticket.trackingToken.isEmpty) continue;
+      try {
+        final res = await _httpClient
+            .get(
+              Uri.parse('$_baseUrl/aduan/track/${ticket.trackingToken}'),
+              headers: {'Accept': 'application/json'},
+            )
+            .timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body) as Map<String, dynamic>;
+          await _queueDb.upsertSavedTicket(
+            SavedTicket(
+              kodeTiket: data['kode_tiket']?.toString() ?? ticket.kodeTiket,
+              trackingToken: ticket.trackingToken,
+              clientSubmissionId: ticket.clientSubmissionId,
+              wilayah: data['wilayah']?.toString() ?? ticket.wilayah,
+              namaKomoditas: data['nama_komoditas']?.toString() ?? ticket.namaKomoditas,
+              lokasiPasar: data['lokasi_pasar']?.toString() ?? ticket.lokasiPasar,
+              hargaDilaporkan: (data['harga_dilaporkan'] as num?)?.toInt() ?? ticket.hargaDilaporkan,
+              hetAcuan: (data['het_acuan'] as num?)?.toInt() ?? ticket.hetAcuan,
+              statusAcuan: data['status_acuan']?.toString() ?? ticket.statusAcuan,
+              statusVerifikasi: data['status_verifikasi']?.toString() ?? ticket.statusVerifikasi,
+              ringkasanPublik: data['ringkasan_publik']?.toString() ?? ticket.ringkasanPublik,
+              alasanPenolakan: data['alasan_penolakan']?.toString(),
+              hasFoto: (data['has_foto'] as bool?) ?? ticket.hasFoto,
+              updatedAtIso: DateTime.now().toIso8601String(),
+            ),
+          );
+          updatedAny = true;
+        }
+      } catch (_) {}
+    }
+    if (updatedAny) {
+      savedTickets = await _queueDb.getSavedTickets();
+      notifyListeners();
+    }
+  }
+
+  Future<_SendOutcome> _sendAduanPayload({
     required Map<String, dynamic> payload,
     Uint8List? fotoBytes,
     String? fotoNama,
   }) async {
     try {
       int statusCode;
+      String body;
       if (fotoBytes != null && fotoBytes.isNotEmpty) {
         final request = http.MultipartRequest(
           'POST',
@@ -542,10 +919,11 @@ class ApiService extends ChangeNotifier {
             filename: _sanitizePhotoFilename(fotoNama),
           ),
         );
-        final streamed = await request.send().timeout(const Duration(seconds: 10));
+        final streamed = await _httpClient.send(request).timeout(const Duration(seconds: 10));
         statusCode = streamed.statusCode;
+        body = await streamed.stream.bytesToString();
       } else {
-        final response = await http
+        final response = await _httpClient
             .post(
               Uri.parse('$_baseUrl/aduan'),
               headers: {
@@ -556,17 +934,51 @@ class ApiService extends ChangeNotifier {
             )
             .timeout(const Duration(seconds: 6));
         statusCode = response.statusCode;
+        body = response.body;
       }
 
+      Map<String, dynamic>? decoded;
+      try {
+        final parsed = jsonDecode(body);
+        if (parsed is Map<String, dynamic>) decoded = parsed;
+      } catch (_) {}
+
       if (statusCode == 201 || statusCode == 200) {
-        return (ok: true, validationRejected: false, statusCode: statusCode);
+        final data = decoded?['data'];
+        final dataMap = data is Map<String, dynamic> ? data : null;
+        return _SendOutcome(
+          ok: true,
+          statusCode: statusCode,
+          kodeTiket: dataMap?['kode_tiket']?.toString(),
+          trackingToken: decoded?['tracking_token']?.toString(),
+          message: decoded?['message']?.toString(),
+          serverHasFoto: dataMap?['has_foto'] as bool?,
+          serverHetAcuan: (dataMap?['het_acuan'] as num?)?.toInt(),
+          serverStatusAcuan: dataMap?['status_acuan']?.toString(),
+          serverStatusVerifikasi: dataMap?['status_verifikasi']?.toString(),
+          serverRingkasanPublik: dataMap?['ringkasan_publik']?.toString(),
+        );
       }
-      if (statusCode == 422 || statusCode == 409) {
-        return (ok: false, validationRejected: true, statusCode: statusCode);
+
+      if (statusCode == 409) {
+        return _SendOutcome(
+          ok: false,
+          isConflict: true,
+          statusCode: 409,
+          message: decoded?['message']?.toString(),
+        );
       }
-      return (ok: false, validationRejected: false, statusCode: statusCode);
+      if (statusCode == 422) {
+        return _SendOutcome(
+          ok: false,
+          validationRejected: true,
+          statusCode: 422,
+          message: decoded?['message']?.toString(),
+        );
+      }
+      return _SendOutcome(ok: false, statusCode: statusCode, message: decoded?['message']?.toString());
     } catch (_) {
-      return (ok: false, validationRejected: false, statusCode: 0);
+      return const _SendOutcome(ok: false, statusCode: 0);
     }
   }
 
@@ -580,4 +992,34 @@ class ApiService extends ChangeNotifier {
     }
     return '$trimmed.jpg';
   }
+}
+
+class _SendOutcome {
+  final bool ok;
+  final bool validationRejected;
+  final bool isConflict;
+  final int statusCode;
+  final String? kodeTiket;
+  final String? trackingToken;
+  final String? message;
+  final bool? serverHasFoto;
+  final int? serverHetAcuan;
+  final String? serverStatusAcuan;
+  final String? serverStatusVerifikasi;
+  final String? serverRingkasanPublik;
+
+  const _SendOutcome({
+    required this.ok,
+    this.validationRejected = false,
+    this.isConflict = false,
+    required this.statusCode,
+    this.kodeTiket,
+    this.trackingToken,
+    this.message,
+    this.serverHasFoto,
+    this.serverHetAcuan,
+    this.serverStatusAcuan,
+    this.serverStatusVerifikasi,
+    this.serverRingkasanPublik,
+  });
 }
