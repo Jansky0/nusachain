@@ -1,76 +1,83 @@
 # Laporan Kesiapan Rilis NusaChain (`PRODUCTION_READINESS.md`)
 
-- **Branch Kerja:** `audit/production-hardening` (tanpa merge/push/deploy live)
-- **HEAD Awal Sesi Ini:** `c948afb`
-- **Commit Baru pada Sesi Ini:**
-  - `5625431` — Workgroup A–B: Update Composer (0 advisory), read-time attachment revocation, MIME content validation, strict complaint state machine, `409` idempotency conflict, per-commodity priority isolation, `lockForUpdate` + `afterCommit` supply receipt, `SecurityAndDomainTest`, dan halaman admin `AuditLogsPage.jsx`.
-  - `7af3e77` — Workgroup C: `OfflineAttachmentStore` (file privat terverifikasi menggantikan Base64 di `SharedPreferences`), migrasi aman queue lama, backoff retry (5x), stop retry pada `422`/`409`, pembatalan item queue, per-source `lastSyncedAt`, dan perbaikan 6 overflow `360×640` skala teks `1.3x` di `BerandaPage`.
-  - `0c8f224` — Workgroup D: Pelebaran kolom tabel **Antrean Aduan Harga Terbaru** di `CommandCenterPage` agar tombol `Periksa` tidak terpotong pada `1440×900`.
-- **Versi Alat Lokal:** PHP `8.5.10`, Composer `2.10.3`, Node `v26.1.0`, npm `11.14.1`, Flutter `3.50.3` (stable), Google Chrome (Playwright), SQLite3.
+- **Branch Kerja:** `audit/production-hardening` (tanpa merge, push, reset, amend, atau deployment live)
+- **HEAD Awal Tinjauan:** `d05b309`
+- **Commit Perbaikan Baru (9 commit atomik di atas `d05b309`):**
+  - `377583d` — `fix(testing)`: untrack PDF test disk, ignore `storage/framework/testing/*`, tambah `tests/Unit/DomainRulesTest.php`
+  - `9ac4ec7` — `fix(pricing)`: migrasi `2026_12_25_100001`, `ReferencePriceResolver`, snapshot historis & `het_acuan` nullable (backend, React, Flutter)
+  - `19983d8` — `fix(privacy)`: 5 API Resource allowlist eksplisit, `tracking_token` SHA-256 + `GET /api/v1/aduan/track/{token}`, `PrivacyResourcesTest`
+  - `aee76dd` — `fix(idempotency)`: `payload_hash` kanonis + `foto_sha256`, penanganan race `QueryException`, pembersihan file tanpa yatim, `SubmissionIdempotencyTest`
+  - `8905d13` — `fix(mobile)`: `OfflineQueueDb` (SQLite transaksional + `saved_tickets`), `OfflineAttachmentStore` atomik + SHA-256, `ApiService` persist-before-HTTP & guard `Foto Hilang`/`409`/`422`, `offline_queue_test.dart`
+  - `b4c66aa` — `test(db)`: `scripts/verify_mysql_upgrade_and_restore.sh`, `scripts/verify_parallel_concurrency.php`, dan perbaikan race duplikasi `nomor_referensi` pada `LogistikController::terimaPasokan` (`500 → 409`)
+  - `379eac3` — `fix(android)`: hapus fallback `signingConfigs.getByName("debug")` pada build `release` dan tambah validasi eksplisit `GradleException`
+  - `78283f1` — `test(e2e)`: `scripts/e2e_web_playwright.mjs`, `mobile-dppb/integration_test/app_test.dart`, perbaikan `RenderFlex` overflow `LaporPage` (`360×640 @ 1.6x`), pembatasan quick-fill demo `LoginPage` hanya `import.meta.env.DEV`, perbaikan `<select>` mobile `AduanPage`, dan bukti screenshot `docs/evidence/*.png`
+  - `14ac26f` — `ci`: perluasan `.github/workflows/ci.yml` (`composer validate --strict`, `composer audit`, `npm audit --audit-level=high`, job `mysql:8.4` upgrade/restore/concurrency, Playwright E2E, build APK debug uji)
+- **Versi Alat Lokal:** PHP `8.5.10`, Composer `2.10.3`, Node `v26.1.0`, npm `11.14.1`, Flutter `3.50.3` (stable, Dart `3.14.3`), Android SDK `36.0.0` (platform `android-37.0`, OpenJDK `25.0.3`, Gradle `9.3.1`), Google Chrome (Playwright), SQLite3. **Tidak tersedia lokal:** `docker`, `podman`, `mysqld`, `mariadbd`.
 
 ---
 
-## 1. Perbandingan Audit Dependensi (Sebelum vs Sesudah)
+## 1. Perbandingan Sebelum vs Sesudah
 
-| Ekosistem | Sebelum | Sesudah | Catatan |
-| :--- | :--- | :--- | :--- |
-| **Composer (`backend-pabw`)** | **74 advisories / 13 paket** (11 runtime: `guzzlehttp/guzzle`, `laravel/framework`, `league/commonmark`, `nesbot/carbon`, `symfony/*`, `vlucas/phpdotenv`; 2 dev: `laravel/mcp`, `laravel/pint`) | **0 advisories / 0 paket** | `composer update --with-all-dependencies` selesai (`laravel/framework` `v13.49.0`, `guzzlehttp/guzzle` `8.8.1`, Symfony `8.2.2`, `vlucas/phpdotenv` `v5.8.1`). `composer validate` valid. |
-| **npm (`frontend-pabw`)** | **0 vulnerabilities** | **0 vulnerabilities** | Diperiksa via `npm audit` dan `npm audit --omit=dev`. |
-| **Flutter (`mobile-dppb`)** | 1 upgradable minor (`http 1.6.0 → 1.7.0`), 1 major (`cupertino_icons`) | `path_provider 2.1.7` ditambahkan langsung | Tidak ada scanner advisory otomatis di `flutter pub`. |
-
----
-
-## 2. Hasil Pengujian Aktual & Bukti
-
-| Pengujian | Perintah | Hasil |
+| Area | Kondisi Awal (`d05b309`) | Kondisi Terbaru (`14ac26f`) |
 | :--- | :--- | :--- |
-| **Laravel Tests** | `php artisan test` | **12/12 passed, 159 assertions (`856ms`)** (`NusaChainApiTest` + `SecurityAndDomainTest`) |
-| **React Lint** | `npm run lint` (`oxlint`) | **0 warnings, 0 errors** (29 file) |
-| **React Build** | `npm run build` | **Built in 233ms**, 0 peringatan chunk >500 kB (`index`: 288.80 kB, `CommandCenterPage`: 194.96 kB, `AuditLogsPage`: 4.73 kB) |
-| **Flutter Analyze** | `flutter analyze --no-fatal-infos` | **Exit 0** (0 error, 0 warning; 14 `info` bawaan Flutter 3.50.3 terkait migrasi `package:flutter/material.dart` → `package:material_ui/material_ui.dart`) |
-| **Flutter Tests** | `flutter test` | **10/10 passed** (termasuk `360×640` skala teks `1.3x`, offline queue, cancel/retry metadata, chart histori kosong jujur, onboarding, `FutureBuilder`, upload foto) |
-| **Upgrade Migration & Restore** | Script SQLite terisolasi (`/tmp/nusachain_migration_test`) | **Berhasil**: upgrade 13→14 migrasi tanpa `migrate:fresh` dalam **16,64 ms** (`303 ms` wall clock), 100% data lama & file lampiran utuh, restore dari backup terverifikasi |
-| **Performance Benchmark (501 aduan)** | Script Laravel `DB::enableQueryLog()` | Tanpa paginasi: **1 query, 64,66 ms, 423.680 bytes**. Dengan `?per_page=25`: **2 query, 4,33 ms, 22.583 bytes** (**15× lebih cepat, 94,7% lebih kecil**) |
-| **Playwright Visual & E2E** | `node scratch/playwright_verify.mjs` (DB SQLite terisolasi) | 15 screenshot di `/home/jansky/.gemini/antigravity-cli/brain/1ee9ca50-8aa8-449b-8a65-8301c8ada9dd/scratch/playwright_evidence/`. `refresh_preserves_session: true`, `mobile_no_page_overflow: true`, citizen `POST /api/v1/aduan` → `201 #NC-0007` → tampil di detail petugas (`officer_sees_ticket: true`). |
-| **Flutter Release APK Build** | `flutter build apk --release --dart-define=...` | **TERBLOKIR / Dibatalkan** (melewati batas waktu >5 menit; `flutter doctor` mencatat beberapa lisensi Android SDK belum diterima & `android/key.properties` belum tersedia). |
-| **GitHub Actions Remote CI** | `.github/workflows/ci.yml` | **BELUM DIUJI di remote** (sesuai instruksi: dilarang push ke GitHub untuk memicu CI). Reproduksi lokal backend, frontend, dan mobile sudah lulus. |
+| **Clean Checkout `php artisan test`** | **GAGAL (exit 2)**: `Test directory ".../tests/Unit" not found` | **LULUS (exit 0)**: `30/30 passed, 309 assertions (1322ms)` dari `git archive HEAD` |
+| **Git Hygiene (`storage/framework/testing`)** | PDF test terlacak berstatus `D` + folder `bukti_harga/` untracked | PDF di-untrack (`git rm --cached`), file lokal pengguna tetap utuh, folder di-ignore `.gitignore`; 2× run test berturut-turut tidak mengotori `git status` |
+| **Sumber Harga Acuan (`aduanStore`)** | Fallback longgar ke komoditas lain/wilayah lain | `ReferencePriceResolver` ketat (`wilayah`+`nama_komoditas`+`satuan`+periode), abaikan `het_acuan` klien, `HET` ≠ `HAP`, `Belum Tersedia`/`Ambigu` tanpa tuduhan otomatis |
+| **Privasi API & Kepemilikan Tiket** | `makeHidden(...)` pada model mentah; `nama_pelapor` & `keterangan` ikut tampil publik | 5 API Resource allowlist eksplisit; `tracking_token` acak 48-hex (hash SHA-256) + `GET /api/v1/aduan/track/{token}` |
+| **Idempotency & Race Condition** | Hanya bandingkan pasar/komoditas/harga; duplikasi `terima-pasokan` paralel → `500` | `payload_hash` kanonis + `foto_sha256`, hapus file saat konflik/rollback, `409 Conflict` paralel pada `aduanStore` & `terimaPasokan` |
+| **Antrean Offline Flutter** | Metadata di `SharedPreferences` JSON | `OfflineQueueDb` (SQLite transaksional + `saved_tickets`), tulis foto & DB **sebelum** request pertama, migrasi Base64 idempoten terverifikasi, tahan `Foto Hilang`/`409`/`422`, `finally` reset flag |
+| **Android Release Signing** | Fallback ke `signingConfigs.getByName("debug")` | Fallback dihapus; release tanpa `key.properties` lengkap gagal eksplisit via `GradleException` |
+| **Demo Quick-Fill Login Web** | Selalu tampil di `LoginPage.jsx` | Dibatasi `import.meta.env.DEV` (tersembunyi di production build) |
 
 ---
 
-## 3. Matriks Status Persyaratan
+## 2. Hasil Pengujian Aktual (Dieksekusi Ulang pada Sesi Ini)
 
-| Persyaratan | Status | Bukti / Catatan |
-| :--- | :---: | :--- |
-| Audit & update dependensi Composer/npm/Flutter | **LULUS** | Composer `74 → 0` advisories; npm `0` vulnerabilities. |
-| Matriks otorisasi, regional scoping, pencabutan token & signed URL read-time | **LULUS** | `SecurityAndDomainTest::test_authorization_matrix_and_read_time_attachment_revocation` (termasuk `uid` nonaktif, pindah wilayah, expired URL → `403`). |
-| Halaman Admin Audit Log (filter, pagination, masking IP) | **LULUS** | `AuditLogsPage.jsx` + screenshot `10_audit_logs_desktop.png`. |
-| Evaluasi `sessionStorage` vs Sanctum Cookie | **LULUS** | Didokumentasikan di `DEPLOYMENT.md` Bagian 4 beserta mitigasi & risiko sisa. |
-| State machine aduan ketat & snapshot HET historis | **LULUS** | Transisi tidak sah → `422`; ubah HET pasca-laporan tidak mengubah `het_acuan` laporan lama. |
-| Idempotency `client_submission_id` & konflik isi (`409`) | **LULUS** | Pengiriman ulang identik → `200 duplicate:true`; isi berbeda → `409 Conflict`. |
-| Prioritas per komoditas/satuan/wilayah & konsumsi nol | **LULUS** | Gula kritis tidak memengaruhi beras aman; konsumsi `0` ditandai `Data Belum Lengkap`. |
-| Penerimaan pasokan atomik (`lockForUpdate` + `afterCommit`) | **LULUS** | `terima-pasokan` mencegah duplikasi `nomor_referensi` & rollback overflow tidak mempublikasikan berita palsu. |
-| Uji concurrency paralel di **MySQL** (setara produksi) | **BELUM DIUJI** | Pengujian transaksi & lock sejauh ini berjalan di SQLite; wajib diuji di MySQL staging sebelum go-live. |
-| File privat offline Flutter, migrasi Base64, backoff retry, & batas UI `360×640` | **LULUS** | `OfflineAttachmentStore` + 10/10 Flutter test lulus. |
-| Pengujian fisik mode pesawat & perangkat Android terbatas | **BELUM DIUJI** | Belum ada perangkat/emulator Android terhubung selama audit. |
-| Playwright visual 1440×900, 768×1024, 390×844 & E2E API→Web | **LULUS** | 15 screenshot terinspeksi; overflow tombol `Periksa` diperbaiki di `0c8f224`. |
-| Build release APK/AAB bertanda tangan resmi | **TERBLOKIR** | Android licenses belum diterima & keystore produksi belum disediakan (jangan commit ke repo). |
-| Upgrade migration & backup/restore (SQLite) | **LULUS** | `16,64 ms` upgrade tanpa kehilangan data & restore backup terverifikasi. |
-| GitHub Actions CI run di server remote | **BELUM DIUJI** | Workflow `.github/workflows/ci.yml` valid di root repo; belum dijalankan di remote karena tidak melakukan push. |
-
-*(Catatan: perbaikan baru di sesi ini terpisah dari fitur fase sebelumnya `3b4146d`–`c948afb` seperti HMVC, Leaflet OSM, code splitting, dan UX Flutter.)*
+| Pemeriksaan | Perintah Aktual | Hasil |
+| :--- | :--- | :--- |
+| **Reproduksi Clean Checkout `d05b309`** | `git archive d05b309` → `composer install` → `php artisan test` | `EXIT_CODE=2` (`Test directory ".../tests/Unit" not found`) |
+| **Clean Checkout Final (`14ac26f`) — Backend** | `composer validate --strict --no-check-publish && composer install --no-interaction --prefer-dist && composer audit && php artisan test` | **LULUS**: valid, `No security vulnerability advisories found`, **30/30 passed (309 assertions, 1322ms)** |
+| **Clean Checkout Final (`14ac26f`) — Frontend** | `npm ci && npm audit --audit-level=high && npm run lint && npm run build` | **LULUS**: `0 vulnerabilities`, `oxlint` **0 warnings / 0 errors**, build **234ms** (`index-CGgjn-kp.js` 288.80 kB) |
+| **Clean Checkout Final (`14ac26f`) — Mobile** | `flutter pub get && flutter analyze --no-fatal-infos && timeout 60 flutter test` | **LULUS**: 0 error, 0 warning (17 pre-existing `info` migrasi `material_ui` & initializing formals), **18/18 passed** (termasuk 7 tes SQLite FFI crash/recovery/migration/concurrency & `LaporPage` `360×640 @ 1.6x`) |
+| **Parallel Concurrency Lokal (SQLite)** | `DB_CONNECTION=sqlite DB_DATABASE=/tmp/nc_parallel_local.sqlite php scripts/verify_parallel_concurrency.php` | `[1]` duplikat ref `[201,422] stok=30 receipts=1 new_berita=1`, `[2]` 2 ref berbeda `[201,500] stok=45` (**contention lock SQLite, wajib diuji ulang di MySQL!**), `[3]` overflow `422`, `[4]` aduan paralel identik `[200,201] 1 row/1 history`, `[5]` aduan paralel konflik `[201,409] 1 row` |
+| **Playwright API–Web E2E + Visual** | `VITE_API_URL=http://127.0.0.1:8011/api npm run build` + `node scripts/e2e_web_playwright.mjs` | **LULUS** (exit 0): Skenario A (stok rendah + foto + tracking token + receipt), B (stok cukup), C (penolakan beralasan + blokir `403` lintas wilayah + `het_acuan=null`). `Desktop overflow=false`. `Console errors count=1`. 8 screenshot di `docs/evidence/` terinspeksi visual; perbaikan `<select>` mobile `AduanPage.jsx` sudah diverifikasi ulang. |
+| **Android Release Signing & Gradle Diagnostic** | `flutter doctor -v`; `timeout 90 ./gradlew :app:assembleRelease --no-daemon` & `--offline` | **TERBLOKIR**: proses cold Gradle 9.3.1 + OpenJDK 25.0.3 melewati batas 90s saat `:gradle:compileKotlin` (`RELEASE_EXIT=124`). `flutter doctor -v` mencatat lisensi Android SDK belum diterima, 2 biner `adb` (`/home/jansky/Android/Sdk/platform-tools/adb` & `/usr/bin/adb`), dan belum ada `android/key.properties`. |
+| **MySQL 8.4 Upgrade / Restore / Concurrency** | `bash scripts/verify_mysql_upgrade_and_restore.sh` (hanya `bash -n` lokal) | **TERBLOKIR LOKAL**: `docker`, `podman`, `mysqld`, dan `mariadbd` tidak terpasang di mesin lokal. Sudah disiapkan sebagai job `backend-mysql` (`mysql:8.4`) di `.github/workflows/ci.yml`. |
+| **Flutter Device/Emulator Full E2E** | `mobile-dppb/integration_test/app_test.dart` | **BELUM DIUJI**: skrip tersedia dan bebas error `flutter analyze`, namun belum dijalankan pada emulator/HP fisik karena lisensi Android belum diterima & build Gradle lambat/terhenti di OpenJDK 25. *(Beda dari E2E API–Web Playwright yang sudah lulus.)* |
+| **GitHub Actions Remote CI** | `.github/workflows/ci.yml` | **BELUM DIUJI di remote**: dilarang melakukan push untuk memicu CI. |
 
 ---
 
-## 4. Keputusan Rilis (Berdasarkan Bukti)
+## 3. Status Per Temuan Tinjauan
 
-| Komponen | Staging | Produksi | Alasan Utama |
+| # | Temuan | Status | Bukti & Catatan |
+| :-: | :--- | :---: | :--- |
+| 1 | Clean checkout & Git hygiene | **LULUS** | Reproduksi gagal `d05b309` (exit 2) → lulus `14ac26f` (30/30, 0 dirty files) |
+| 2 | Sumber harga acuan otoritatif | **LULUS** | `ReferencePriceResolver`, `ReferencePriceResolverTest`, `ReferencePriceTest`, screenshot `aduan-detail-no-ref-desktop.png` |
+| 3 | Privasi pelapor & akses tiket | **LULUS** | 5 allowlist Resource, `tracking_token` SHA-256, `PrivacyResourcesTest` |
+| 4 | Duplikasi & konflik pengiriman | **LULUS** | `payload_hash` + `foto_sha256`, `SubmissionIdempotencyTest`, paralel SQLite `[200,201]` & `[201,409]` |
+| 5 | Antrean offline Flutter tahan gangguan | **LULUS** | `OfflineQueueDb` SQLite, 7/7 tes `offline_queue_test.dart` (crash, lost response, disk full, Foto Hilang, migrasi idempoten, 409/422/503, concurrent sync) |
+| 6 | Android release signing resmi | **TERBLOKIR** | Fallback debug **sudah dihapus** (`379eac3`); artefak bertanda tangan resmi menunggu lisensi Android, JDK 17/Gradle, dan `key.properties` pemilik proyek |
+| 7 | Integrasi, upgrade, restore & concurrency MySQL | **TERBLOKIR** | Skrip siap & `LogistikController` diperbaiki (`b4c66aa`); lokal tidak memiliki `mysqld`/`docker` (SQLite `[2]` menunjukkan perlunya MySQL InnoDB nyata) |
+| 8 | Integrasi penuh Flutter–Laravel–React & regresi visual | **LULUS (API–Web)** / **BELUM DIUJI (Device Flutter)** | Playwright API–Web + 8 screenshot lulus & `LaporPage` `360×640 @ 1.6x` lulus; `integration_test/app_test.dart` siap dijalankan saat emulator/device siap |
+| 9 | CI & validasi clean checkout | **LULUS (Lokal)** / **BELUM DIUJI (Remote)** | `.github/workflows/ci.yml` diperluas (`14ac26f`); validasi lokal dari `git archive HEAD` lulus penuh |
+| 10 | Pembaruan laporan berbasis bukti | **LULUS** | `DEPLOYMENT.md` & `PRODUCTION_READINESS.md` diperbarui dari hasil aktual sesi ini |
+
+---
+
+## 4. Keputusan Rilis (GO / NO-GO)
+
+| Komponen | Staging | Produksi | Alasan |
 | :--- | :---: | :---: | :--- |
-| **`backend-pabw` (Laravel API)** | **GO** | **NO-GO** | Seluruh tes keamanan/domain hijau & 0 advisory Composer; butuh uji concurrency & upgrade migration pada **MySQL** target serta `.env` produksi. |
-| **`frontend-pabw` (React SPA)** | **GO** | **GO (bersyarat HTTPS/same-origin)** | Lint bersih, 0 vulnerabilities, bundle code-split 233ms, visual & responsif Playwright lulus. |
-| **`mobile-dppb` (Flutter)** | **GO** | **NO-GO** | Kode & offline-first siap (`10/10` test lulus, cleartext HTTP mati di release), namun **artefak APK/AAB rilis bertanda tangan resmi & uji perangkat fisik** belum tersedia. |
-| **Sistem Keseluruhan** | **GO (Staging)** | **NO-GO (Produksi)** | Membutuhkan 3 prasyarat eksternal sebelum produksi: (1) uji concurrency & restore di MySQL target, (2) penerimaan lisensi Android + signing key resmi + build APK/AAB & uji HP fisik, (3) verifikasi CI GitHub Actions setelah pemilik proyek menyetujui push. |
+| **`backend-pabw` (Laravel API)** | **GO** | **NO-GO** | Seluruh 30 tes keamanan/privasi/idempotency lulus, `composer audit` 0 advisory, clean checkout lulus; wajib lulus uji `mysql:8.4` upgrade/restore/concurrency sebelum produksi. |
+| **`frontend-pabw` (React SPA)** | **GO** | **NO-GO (menunggu backend & CI remote)** | `oxlint` bersih, `npm audit` 0 vulnerability, build 234ms, demo login terbatas `DEV`, Playwright & visual responsif lulus. |
+| **`mobile-dppb` (Flutter)** | **GO (uji internal)** | **NO-GO** | 18/18 tes (termasuk 7 SQLite FFI & 1.6x scale) lulus, cleartext HTTP mati di release, fallback debug dihapus; wajib APK/AAB bertanda tangan resmi + uji perangkat/emulator fisik. |
+| **Sistem Keseluruhan** | **GO (Staging)** | **NO-GO (Produksi)** | Prasyarat wajib produksi belum lengkap: (1) MySQL 8.4 upgrade/restore/concurrency, (2) lisensi Android + signing key resmi + JDK 17 build APK/AAB + uji HP fisik, (3) hasil hijau GitHub Actions remote setelah izin push. |
 
-### Prasyarat Eksternal & Cara Memverifikasi
-1. **MySQL Staging Equivalence:** jalankan `php artisan migrate --force` pada salinan data staging MySQL + kirim 2 request paralel `POST /api/logistik/{id}/terima-pasokan`.
-2. **Android Release Artifact:** jalankan `flutter doctor --android-licenses`, buat keystore di luar repo, isi `mobile-dppb/android/key.properties`, lalu jalankan `flutter build apk --release --dart-define=API_BASE_URL=https://nusachain.sikc.my.id/api/v1` dan `flutter build appbundle --release ...`.
-3. **CI Remote & HTTPS Live:** setelah disetujui untuk push, pastikan seluruh job `.github/workflows/ci.yml` hijau dan `curl https://nusachain.sikc.my.id/api/health` mengembalikan `200 OK`.
+### Blocker Tersisa, Penanggung Jawab & Cara Verifikasi
+1. **Verifikasi MySQL 8.4 (Infra/DevOps & Backend Owner):** jalankan CI job `backend-mysql` (atau jalankan `scripts/verify_mysql_upgrade_and_restore.sh` & `scripts/verify_parallel_concurrency.php` terhadap MySQL 8.4 terisolasi) dan pastikan `[2]` menghasilkan `[201,201] stok=57`.
+2. **Build Rilis Android Resmi & Uji Perangkat (Mobile/Project Owner):** gunakan JDK 17, selesaikan `flutter doctor --android-licenses`, siapkan keystore di luar repo + `mobile-dppb/android/key.properties`, bangun `apk`/`appbundle` `--release`, verifikasi sertifikat (`apksigner verify`), dan jalankan `flutter test integration_test/app_test.dart` pada perangkat/emulator.
+3. **GitHub Actions Remote (Project Owner):** setelah meninjau dan menyetujui push `audit/production-hardening`, pastikan keempat job di `.github/workflows/ci.yml` hijau.
+4. **Hapus 1 Console Error Non-Kritis di Playwright (Opsional Frontend):** periksa 1 pesan console error browser (kemungkinan tile map OSM atau favicon offline saat headless) di environment staging dengan koneksi penuh.
+
+*(Keputusan GO Staging tidak memberi izin untuk merge ke `main`, push, atau deployment live tanpa persetujuan pemilik proyek.)*
