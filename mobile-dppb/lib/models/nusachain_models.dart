@@ -277,6 +277,76 @@ class AduanHarga {
   }
 }
 
+class SavedTicket {
+  final String kodeTiket;
+  final String trackingToken;
+  final String? clientSubmissionId;
+  final String wilayah;
+  final String namaKomoditas;
+  final String lokasiPasar;
+  final int hargaDilaporkan;
+  final int? hetAcuan;
+  final String statusAcuan;
+  final String statusVerifikasi;
+  final String? ringkasanPublik;
+  final String? alasanPenolakan;
+  final bool hasFoto;
+  final String updatedAtIso;
+
+  const SavedTicket({
+    required this.kodeTiket,
+    required this.trackingToken,
+    this.clientSubmissionId,
+    required this.wilayah,
+    required this.namaKomoditas,
+    required this.lokasiPasar,
+    required this.hargaDilaporkan,
+    this.hetAcuan,
+    this.statusAcuan = 'Tersedia',
+    required this.statusVerifikasi,
+    this.ringkasanPublik,
+    this.alasanPenolakan,
+    this.hasFoto = false,
+    required this.updatedAtIso,
+  });
+
+  factory SavedTicket.fromDbRow(Map<String, Object?> row) {
+    return SavedTicket(
+      kodeTiket: row['kode_tiket']?.toString() ?? '-',
+      trackingToken: row['tracking_token']?.toString() ?? '',
+      clientSubmissionId: _nonEmpty(row['client_submission_id']),
+      wilayah: row['wilayah']?.toString() ?? '-',
+      namaKomoditas: row['nama_komoditas']?.toString() ?? '-',
+      lokasiPasar: row['lokasi_pasar']?.toString() ?? '-',
+      hargaDilaporkan: (row['harga_dilaporkan'] as num?)?.toInt() ?? 0,
+      hetAcuan: (row['het_acuan'] as num?)?.toInt(),
+      statusAcuan: _nonEmpty(row['status_acuan']) ?? 'Belum Tersedia',
+      statusVerifikasi: row['status_verifikasi']?.toString() ?? 'Menunggu Verifikasi',
+      ringkasanPublik: _nonEmpty(row['ringkasan_publik']),
+      alasanPenolakan: _nonEmpty(row['alasan_penolakan']),
+      hasFoto: ((row['has_foto'] as num?)?.toInt() ?? 0) == 1,
+      updatedAtIso: row['updated_at_iso']?.toString() ?? DateTime.now().toIso8601String(),
+    );
+  }
+
+  Map<String, Object?> toDbRow() => {
+        'kode_tiket': kodeTiket,
+        'tracking_token': trackingToken,
+        'client_submission_id': clientSubmissionId,
+        'wilayah': wilayah,
+        'nama_komoditas': namaKomoditas,
+        'lokasi_pasar': lokasiPasar,
+        'harga_dilaporkan': hargaDilaporkan,
+        'het_acuan': hetAcuan,
+        'status_acuan': statusAcuan,
+        'status_verifikasi': statusVerifikasi,
+        'ringkasan_publik': ringkasanPublik,
+        'alasan_penolakan': alasanPenolakan,
+        'has_foto': hasFoto ? 1 : 0,
+        'updated_at_iso': updatedAtIso,
+      };
+}
+
 class OfflineAduanItem {
   final String clientSubmissionId;
   final Map<String, dynamic> payload;

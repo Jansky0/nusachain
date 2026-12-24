@@ -127,13 +127,16 @@ class SecurityAndDomainTest extends TestCase
             'reported_at' => now()->subHours(6)->toIso8601String(),
         ])->assertCreated()->json('data');
 
+        $storedAduan = AduanHarga::where('client_submission_id', 'state-test-001')->firstOrFail();
+
         // Ubah HET resmi SETELAH aduan dibuat -> snapshot het_acuan aduan tidak berubah
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/komoditas/{$komoditas->id}", [
                 'het_resmi' => $originalHet + 1500,
             ])->assertOk();
 
-        $this->assertSame($originalHet, (int) AduanHarga::find($aduan['id'])->het_acuan);
+        $this->assertSame($originalHet, (int) $storedAduan->fresh()->het_acuan);
+        $this->assertSame($storedAduan->kode_tiket, $aduan['kode_tiket']);
 
         // Kirim ulang ID sama dengan isi berbeda -> 409 Conflict
         $this->postJson('/api/v1/aduan', [
@@ -147,19 +150,19 @@ class SecurityAndDomainTest extends TestCase
 
         // Lompatan status tidak sah: Menunggu Verifikasi -> Selesai harus 422
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->patchJson("/api/aduan/{$aduan['id']}", [
+            ->patchJson("/api/aduan/{$storedAduan->id}", [
                 'status_verifikasi' => 'Selesai',
             ])->assertStatus(422);
 
         // Transisi sah ke Ditolak dengan alasan, lalu tolak transisi balik ke Selesai (422)
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->patchJson("/api/aduan/{$aduan['id']}", [
+            ->patchJson("/api/aduan/{$storedAduan->id}", [
                 'status_verifikasi' => 'Ditolak',
                 'alasan_penolakan' => 'Bukti harga tidak sesuai lokasi pasar.',
             ])->assertOk();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->patchJson("/api/aduan/{$aduan['id']}", [
+            ->patchJson("/api/aduan/{$storedAduan->id}", [
                 'status_verifikasi' => 'Selesai',
             ])->assertStatus(422);
     }

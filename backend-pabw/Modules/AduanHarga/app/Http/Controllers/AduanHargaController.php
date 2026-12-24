@@ -3,6 +3,7 @@
 namespace Modules\AduanHarga\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\OfficerAduanResource;
 use App\Models\BeritaLaporan;
 use App\Services\AuditLogger;
 use App\Services\ReferencePriceResolver;
@@ -64,10 +65,15 @@ class AduanHargaController extends Controller
             ->latest();
 
         if ($perPage > 0) {
-            return response()->json($query->paginate(min($perPage, 100)));
+            $paginator = $query->paginate(min($perPage, 100));
+            $paginator->setCollection(
+                $paginator->getCollection()->map(fn ($row) => OfficerAduanResource::make($row)->resolve($request))
+            );
+
+            return response()->json($paginator);
         }
 
-        return response()->json($query->get());
+        return response()->json(OfficerAduanResource::collection($query->get())->resolve($request));
     }
 
     public function show(Request $request, int|string $id): JsonResponse
@@ -83,7 +89,7 @@ class AduanHargaController extends Controller
             'statusHistories.user:id,name,role',
         ]);
 
-        return response()->json($aduan);
+        return response()->json(OfficerAduanResource::make($aduan)->resolve($request));
     }
 
     public function store(StoreAduanRequest $request): JsonResponse
@@ -170,7 +176,9 @@ class AduanHargaController extends Controller
             'status_acuan' => $aduan->status_acuan,
         ]);
 
-        return response()->json($aduan->load(['user:id,name,email,role', 'verifier:id,name,role', 'assignee:id,name,role,wilayah_kerja']), 201);
+        $aduan->load(['user:id,name,email,role', 'verifier:id,name,role', 'assignee:id,name,role,wilayah_kerja']);
+
+        return response()->json(OfficerAduanResource::make($aduan)->resolve($request), 201);
     }
 
     public function update(UpdateAduanRequest $request, int|string $id): JsonResponse
@@ -291,12 +299,14 @@ class AduanHargaController extends Controller
             'kategori_penyebab' => $fresh->kategori_penyebab,
         ]);
 
-        return response()->json($fresh->load([
+        $fresh->load([
             'user:id,name,email,role',
             'verifier:id,name,role,instansi',
             'assignee:id,name,role,instansi,wilayah_kerja',
             'statusHistories.user:id,name,role',
-        ]));
+        ]);
+
+        return response()->json(OfficerAduanResource::make($fresh)->resolve($request));
     }
 
     public function destroy(Request $request, int|string $id): JsonResponse

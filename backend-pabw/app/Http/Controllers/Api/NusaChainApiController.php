@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\OwnerAduanResource;
+use App\Http\Resources\PublicAduanResource;
+use App\Http\Resources\PublicBeritaResource;
+use App\Http\Resources\PublicLogistikResource;
 use App\Models\BeritaLaporan;
 use App\Services\AuditLogger;
 use App\Services\ReferencePriceResolver;
@@ -25,8 +29,7 @@ class NusaChainApiController extends Controller
         $kapals = KapalLogistik::query()
             ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
             ->orderBy('eta_tiba')
-            ->get()
-            ->makeHidden(['latitude', 'longitude', 'mmsi', 'kecepatan_knot', 'haluan_derajat']);
+            ->get();
         $komoditas = KomoditasHarga::query()
             ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
             ->get();
@@ -48,7 +51,7 @@ class NusaChainApiController extends Controller
             'komoditas_diatas_het' => $komoditas->filter(fn ($c) => $c->selisih_het > 0)->count(),
             'ketahanan_terendah_hari' => $komoditas->min('ketahanan_hari') ?? 0,
             'total_aduan' => AduanHarga::query()->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))->count(),
-            'next_vessel' => $nextKapal,
+            'next_vessel' => $nextKapal ? PublicLogistikResource::make($nextKapal)->resolve($request) : null,
             'top_disparity' => $topDisparitas,
             'sumber_data' => 'Data Terverifikasi Petugas NusaChain',
             'generated_at' => now()->toIso8601String(),
@@ -64,10 +67,9 @@ class NusaChainApiController extends Controller
             ->when($status !== '', fn (Builder $query) => $query->where('status_pelayaran', $status))
             ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
             ->orderBy('eta_tiba')
-            ->get()
-            ->makeHidden(['latitude', 'longitude', 'mmsi', 'kecepatan_knot', 'haluan_derajat']);
+            ->get();
 
-        return response()->json($rows);
+        return response()->json(PublicLogistikResource::collection($rows)->resolve($request));
     }
 
     public function komoditas(Request $request): JsonResponse
@@ -108,21 +110,27 @@ class NusaChainApiController extends Controller
         $rows = AduanHarga::query()
             ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
             ->latest()
-            ->get()
-            ->makeHidden([
-                'no_telepon_pelapor',
-                'foto_url',
-                'bukti_tindak_lanjut_url',
-                'catatan_disposisi',
-                'catatan_investigasi',
-                'alasan_penolakan',
-                'user_id',
-                'verified_by',
-                'assigned_to',
-                'client_submission_id',
-            ]);
+            ->get();
 
-        return response()->json($rows);
+        return response()->json(PublicAduanResource::collection($rows)->resolve($request));
+    }
+
+    public function aduanTrack(Request $request, string $token): JsonResponse
+    {
+        if (! preg_match('/^[a-f0-9]{48}$/', $token)) {
+            abort(404, 'Tiket tidak ditemukan atau token pelacakan tidak valid.');
+        }
+
+        $aduan = AduanHarga::query()
+            ->with('statusHistories')
+            ->where('tracking_token_hash', hash('sha256', $token))
+            ->first();
+
+        if (! $aduan) {
+            abort(404, 'Tiket tidak ditemukan atau token pelacakan tidak valid.');
+        }
+
+        return response()->json(OwnerAduanResource::make($aduan)->resolve($request));
     }
 
     public function berita(Request $request): JsonResponse
@@ -135,10 +143,10 @@ class NusaChainApiController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        return response()->json($rows);
+        return response()->json(PublicBeritaResource::collection($rows)->resolve($request));
     }
 
-    public function beritaShow(int|string $id): JsonResponse
+    public function beritaShow(Request $request, int|string $id): JsonResponse
     {
         $berita = BeritaLaporan::find($id);
 
@@ -146,7 +154,7 @@ class NusaChainApiController extends Controller
             abort(404, 'Berita tidak ditemukan.');
         }
 
-        return response()->json($berita);
+        return response()->json(PublicBeritaResource::make($berita)->resolve($request));
     }
 
     public function aduanStore(Request $request): JsonResponse
@@ -190,7 +198,7 @@ class NusaChainApiController extends Controller
                 return response()->json([
                     'message' => 'Laporan sudah pernah diterima sebelumnya.',
                     'duplicate' => true,
-                    'data' => $existing->makeHidden(['no_telepon_pelapor', 'foto_url', 'bukti_tindak_lanjut_url']),
+                    'data' => PublicAduanResource::make($existing)->resolve($request),
                 ], 200);
             }
         }
@@ -239,6 +247,9 @@ class NusaChainApiController extends Controller
             $data['nama_foto'] = $file->getClientOriginalName();
         }
 
+        $trackingToken = bin2hex(random_bytes(24));
+        $data['tracking_token_hash'] = hash('sha256', $trackingToken);
+
         $aduan = DB::transaction(function () use ($data, $reportedAt, $resolved) {
             $created = AduanHarga::create($data);
 
@@ -265,6 +276,8 @@ class NusaChainApiController extends Controller
             return $created;
         });
 
+        $aduan->load('statusHistories');
+
         AuditLogger::log($request, 'aduan.public_submitted', 'AduanHarga', $aduan->id, $aduan->kawasan, [
             'kode_tiket' => $aduan->kode_tiket,
             'has_foto' => $aduan->has_foto,
@@ -279,7 +292,8 @@ class NusaChainApiController extends Controller
         return response()->json([
             'message' => $responseMessage,
             'duplicate' => false,
-            'data' => $aduan->makeHidden(['no_telepon_pelapor', 'foto_url', 'bukti_tindak_lanjut_url']),
+            'tracking_token' => $trackingToken,
+            'data' => OwnerAduanResource::make($aduan)->resolve($request),
         ], 201);
     }
 }

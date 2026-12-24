@@ -292,17 +292,22 @@ class NusaChainApiTest extends TestCase
             ->assertJsonPath('duplicate', false)
             ->assertJsonPath('data.het_acuan', $official->het_resmi);
 
+        $this->assertNotEmpty($first->json('tracking_token'));
+
         // Kirim ulang dengan client_submission_id sama -> tidak duplikat (200 duplicate:true)
         $countBefore = AduanHarga::count();
         $second = $this->postJson('/api/v1/aduan', $payload);
         $second->assertOk()
             ->assertJsonPath('duplicate', true)
-            ->assertJsonPath('data.id', $first->json('data.id'));
+            ->assertJsonPath('data.kode_tiket', $first->json('data.kode_tiket'));
+        $this->assertArrayNotHasKey('tracking_token', $second->json());
         $this->assertEquals($countBefore, AduanHarga::count());
 
-        // Daftar publik aduan tidak boleh membocorkan nomor telepon atau foto_url signed
+        // Daftar publik aduan tidak boleh membocorkan identitas, keterangan, telepon, atau foto_url
         $publicList = $this->getJson('/api/v1/aduan')->assertOk();
         $this->assertArrayNotHasKey('no_telepon_pelapor', $publicList->json(0));
+        $this->assertArrayNotHasKey('nama_pelapor', $publicList->json(0));
+        $this->assertArrayNotHasKey('keterangan', $publicList->json(0));
         $this->assertArrayNotHasKey('foto_url', $publicList->json(0));
 
         // CORS

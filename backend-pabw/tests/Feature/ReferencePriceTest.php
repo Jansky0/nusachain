@@ -62,8 +62,10 @@ class ReferencePriceTest extends TestCase
 
         $res->assertCreated()
             ->assertJsonPath('data.het_acuan', null)
-            ->assertJsonPath('data.status_acuan', 'Belum Tersedia')
-            ->assertJsonPath('data.komoditas_id', null);
+            ->assertJsonPath('data.status_acuan', 'Belum Tersedia');
+
+        $storedNoRegion = AduanHarga::where('client_submission_id', 'ref-no-fallback-region-1')->firstOrFail();
+        $this->assertNull($storedNoRegion->komoditas_id);
     }
 
     public function test_rejects_mismatched_komoditas_id_with_422(): void
@@ -154,7 +156,7 @@ class ReferencePriceTest extends TestCase
             ->assertJsonPath('data.versi_acuan', 'v1-hap')
             ->assertJsonPath('data.dasar_regulasi_acuan', 'SK-HAP-01');
 
-        $savedId = $offlineP1->json('data.id');
+        $stored = AduanHarga::where('client_submission_id', 'hap-period1-001')->firstOrFail();
 
         // Update master reference price after report -> historical snapshot unchanged
         $admin = User::where('email', 'admin@nusachain.id')->firstOrFail();
@@ -165,7 +167,7 @@ class ReferencePriceTest extends TestCase
                 'nomor_sk_bapanas' => 'SK-HAP-02',
             ])->assertOk();
 
-        $stored = AduanHarga::findOrFail($savedId);
+        $stored = $stored->fresh();
         $this->assertSame(17000, $stored->het_acuan);
         $this->assertSame('HAP', $stored->jenis_harga_acuan);
         $this->assertSame('SK-HAP-01', $stored->dasar_regulasi_acuan);

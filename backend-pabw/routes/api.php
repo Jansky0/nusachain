@@ -66,6 +66,7 @@ Route::prefix('v1')->group(function () {
     Route::get('logistik', [NusaChainApiController::class, 'logistik']);
     Route::get('komoditas', [NusaChainApiController::class, 'komoditas']);
     Route::get('aduan', [NusaChainApiController::class, 'aduanIndex']);
+    Route::get('aduan/track/{token}', [NusaChainApiController::class, 'aduanTrack'])->middleware('throttle:public-aduan');
     Route::post('aduan', [NusaChainApiController::class, 'aduanStore'])->middleware('throttle:public-aduan');
     Route::get('berita', [NusaChainApiController::class, 'berita']);
 });
