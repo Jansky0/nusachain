@@ -6,8 +6,8 @@
  * Always clearly reports which DB driver was exercised.
  *
  * Usage:
- *   DB_CONNECTION=sqlite DB_DATABASE=/tmp/nc_conc.sqlite php scripts/verify_parallel_concurrency.php
- *   DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=nc_conc DB_USERNAME=root DB_PASSWORD=secret php scripts/verify_parallel_concurrency.php
+ *   DB_CONNECTION=sqlite php scripts/verify_parallel_concurrency.php
+ *   DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_USERNAME=nc_test php scripts/verify_parallel_concurrency.php
  */
 
 declare(strict_types=1);
@@ -52,13 +52,26 @@ if (($argv[1] ?? '') === '--worker') {
 
 // Coordinator mode
 $driver = getenv('DB_CONNECTION') ?: 'sqlite';
-$dbDatabase = getenv('DB_DATABASE') ?: ($driver === 'sqlite' ? sys_get_temp_dir() . '/nc_parallel_test.sqlite' : 'nusachain_conc_test');
-$cleanupSqlite = false;
-
+if (getenv('DB_DATABASE') || getenv('DB_URL') || (getenv('APP_ENV') ?: 'testing') !== 'testing') {
+    throw new RuntimeException('Use an isolated test environment without a database name or URL.');
+}
 if ($driver === 'sqlite') {
-    @unlink($dbDatabase);
-    touch($dbDatabase);
-    $cleanupSqlite = true;
+    $dbDatabase = tempnam(sys_get_temp_dir(), 'nc_parallel_');
+    if (! $dbDatabase) throw new RuntimeException('Unable to allocate test database');
+    register_shutdown_function(static fn () => unlink($dbDatabase));
+} elseif ($driver === 'mysql' && getenv('DB_HOST') === '127.0.0.1' && getenv('DB_USERNAME') === 'nc_test') {
+    $dbDatabase = 'nctest_parallel_'.bin2hex(random_bytes(12));
+    $socket = getenv('DB_SOCKET') ?: '';
+    $dsn = $socket ? 'mysql:unix_socket='.$socket : 'mysql:host=127.0.0.1;port='.(int) (getenv('DB_PORT') ?: 3306);
+    $pdo = new PDO($dsn, 'nc_test', getenv('DB_PASSWORD'));
+    $pdo->exec("CREATE DATABASE $dbDatabase CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    register_shutdown_function(static fn () => $pdo->exec("DROP DATABASE $dbDatabase"));
+} else {
+    throw new RuntimeException('Only temporary SQLite or local MySQL with nc_test is allowed.');
+}
+foreach (['DB_URL' => '', 'DB_SOCKET' => getenv('DB_SOCKET') ?: '', 'APP_CONFIG_CACHE' => sys_get_temp_dir().'/nc_'.bin2hex(random_bytes(16)).'.php'] as $name => $value) {
+    putenv("$name=$value");
+    $_ENV[$name] = $value;
 }
 
 putenv("APP_ENV=testing");
@@ -82,7 +95,12 @@ use Modules\Komoditas\Models\KomoditasHarga;
 use Modules\Logistik\Models\KapalLogistik;
 use Modules\Logistik\Models\PenerimaanPasokan;
 
-Artisan::call('migrate:fresh', ['--force' => true, '--seed' => true]);
+if (config("database.connections.$driver.database") !== $dbDatabase || ! app()->environment('testing')) {
+    throw new RuntimeException('Unexpected database configuration');
+}
+if (Artisan::call('migrate', ['--force' => true, '--seed' => true]) !== 0) {
+    throw new RuntimeException(Artisan::output());
+}
 
 $logistik = User::where('email', 'logistik@nusachain.id')->firstOrFail();
 $token = $logistik->createToken('parallel-test')->plainTextToken;
@@ -176,8 +194,9 @@ $statuses2 = array_column($res2, 'status');
 sort($statuses2);
 $stokAfter2 = (float) $komoditas->fresh()->stok_ton;
 echo "[2] Different valid receipts -> statuses=" . json_encode($statuses2) . " stok={$stokAfter2} (expected 57)\n";
-if ($stokAfter2 !== 57.0 && $driver === 'mysql') {
-    $failures[] = "Test 2 failed on MySQL: expected stok=57 got {$stokAfter2}";
+$receipts2 = PenerimaanPasokan::whereIn('nomor_referensi', ['SJ-PAR-DIFF-A', 'SJ-PAR-DIFF-B'])->count();
+if ($statuses2 !== [201, 201] || $stokAfter2 !== 57.0 || $receipts2 !== 2) {
+    $failures[] = "Test 2 failed on {$driver}: expected stok=57 got {$stokAfter2}";
 }
 
 // 3. Capacity overflow rejected cleanly without stock/berita change
@@ -228,7 +247,7 @@ $aduanCount4 = AduanHarga::where('client_submission_id', 'par-aduan-same-001')->
 $aduan4 = AduanHarga::where('client_submission_id', 'par-aduan-same-001')->first();
 $histCount4 = $aduan4 ? AduanStatusHistory::where('aduan_harga_id', $aduan4->id)->count() : 0;
 echo "[4] Parallel aduan same ID -> statuses=" . json_encode($statuses4) . " rows={$aduanCount4} histories={$histCount4}\n";
-if ($aduanCount4 !== 1 || $histCount4 !== 1) {
+if ($statuses4 !== [200, 201] || $aduanCount4 !== 1 || $histCount4 !== 1) {
     $failures[] = "Test 4 failed: expected 1 aduan and 1 history; got rows={$aduanCount4} histories={$histCount4}";
 }
 
@@ -267,9 +286,7 @@ if ($aduanCount5 !== 1 || !in_array(201, $statuses5, true) || !in_array(409, $st
     $failures[] = "Test 5 failed: expected [201,409] and 1 row; got statuses=" . json_encode($statuses5) . " rows={$aduanCount5}";
 }
 
-if ($cleanupSqlite) {
-    @unlink($dbDatabase);
-}
+
 
 if (! empty($failures)) {
     fwrite(STDERR, "FAILURES:\n- " . implode("\n- ", $failures) . "\n");

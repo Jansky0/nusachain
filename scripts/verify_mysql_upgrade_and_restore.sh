@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Reproducible MySQL upgrade, backup, restore, and read-verification script.
-# Does NOT run migrate:fresh on any database containing data to preserve.
-# Usage (example with isolated MySQL 8.4):
-#   MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_DATABASE=nusachain_upgrade_test \
-#   MYSQL_RESTORE_DATABASE=nusachain_restore_test MYSQL_USERNAME=root MYSQL_PASSWORD=secret \
-#   bash scripts/verify_mysql_upgrade_and_restore.sh
-
+# Local test account must be scoped to nctest% only. Never accept an existing schema.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND_DIR="$REPO_ROOT/backend-pabw"
 
 MYSQL_HOST="${MYSQL_HOST:-127.0.0.1}"
 MYSQL_PORT="${MYSQL_PORT:-3306}"
-MYSQL_DATABASE="${MYSQL_DATABASE:-nusachain_upgrade_test}"
-MYSQL_RESTORE_DATABASE="${MYSQL_RESTORE_DATABASE:-nusachain_restore_test}"
-MYSQL_USERNAME="${MYSQL_USERNAME:-root}"
+if [[ -n ${MYSQL_DATABASE:-}${MYSQL_RESTORE_DATABASE:-}${DB_DATABASE:-}${DB_URL:-} ||
+      "$MYSQL_HOST" != 127.0.0.1 || ${MYSQL_USERNAME:-} != nc_test || ${APP_ENV:-testing} != testing ]]; then
+  echo "Refusing external database, non-test account or non-local host" >&2
+  exit 2
+fi
+suffix="$(php -r 'echo bin2hex(random_bytes(12));')"
+MYSQL_DATABASE="nctest_upgrade_$suffix"
+MYSQL_RESTORE_DATABASE="nctest_restore_$suffix"
 MYSQL_PASSWORD="${MYSQL_PASSWORD:-}"
 
 for bin in mysql mysqldump php; do
@@ -25,22 +24,27 @@ for bin in mysql mysqldump php; do
   fi
 done
 
-MYSQL_ARGS=(-h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USERNAME")
-if [[ -n "$MYSQL_PASSWORD" ]]; then
-  MYSQL_ARGS+=("-p$MYSQL_PASSWORD")
+MYSQL_ARGS=(--no-defaults -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USERNAME")
+if [[ -n ${MYSQL_SOCKET:-} ]]; then
+  MYSQL_ARGS=(--no-defaults --socket="$MYSQL_SOCKET" -u"$MYSQL_USERNAME")
 fi
-
-# Verify connectivity cleanly before touching anything
-mysql "${MYSQL_ARGS[@]}" -e "SELECT VERSION();" >/dev/null
-
+export MYSQL_PWD="$MYSQL_PASSWORD"
 WORK_DIR="$(mktemp -d -t nc-mysql-verify-XXXXXX)"
-trap 'rm -rf "$WORK_DIR"' EXIT
-
+created=()
+cleanup() {
+  for db in "${created[@]}"; do
+    mysql "${MYSQL_ARGS[@]}" -e "DROP DATABASE $db" || echo "Cleanup failed for $db" >&2
+  done
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
 START_TS="$(date +%s)"
-echo "[1/6] Preparing isolated databases: $MYSQL_DATABASE & $MYSQL_RESTORE_DATABASE"
-mysql "${MYSQL_ARGS[@]}" -e "DROP DATABASE IF EXISTS \`$MYSQL_DATABASE\`; CREATE DATABASE \`$MYSQL_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql "${MYSQL_ARGS[@]}" -e "DROP DATABASE IF EXISTS \`$MYSQL_RESTORE_DATABASE\`; CREATE DATABASE \`$MYSQL_RESTORE_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-
+for db in "$MYSQL_DATABASE" "$MYSQL_RESTORE_DATABASE"; do
+  mysql "${MYSQL_ARGS[@]}" -e "CREATE DATABASE $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+  created+=("$db")
+done
+export DB_URL='' DB_SOCKET="${MYSQL_SOCKET:-}" APP_CONFIG_CACHE="$WORK_DIR/config.php"
+export NC_FIXTURE_ROOT="$WORK_DIR/attachments"
 export APP_ENV=testing
 export DB_CONNECTION=mysql
 export DB_HOST="$MYSQL_HOST"
@@ -77,6 +81,7 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
+config(["filesystems.disks.local.root" => getenv("NC_FIXTURE_ROOT")]);
 Storage::disk("local")->put("bukti_harga/legacy_synthetic.pdf", "%PDF-1.4\nSYNTHETIC_LEGACY\n%%EOF");
 DB::table("komoditas_hargas")->insert([
     "nama_komoditas" => "Beras Medium",
@@ -115,9 +120,9 @@ echo "Seeded baseline rows.\n";
 '
 
 echo "[3/6] Creating mysqldump backup & attachment archive before upgrade"
-mysqldump "${MYSQL_ARGS[@]}" --single-transaction --routines --triggers "$MYSQL_DATABASE" > "$WORK_DIR/backup.sql"
-BEFORE_HASH="$(php -r 'echo hash_file("sha256", "storage/app/private/bukti_harga/legacy_synthetic.pdf");')"
-tar -czf "$WORK_DIR/attachments.tar.gz" -C storage/app/private bukti_harga/legacy_synthetic.pdf
+mysqldump "${MYSQL_ARGS[@]}" --single-transaction --no-tablespaces --triggers "$MYSQL_DATABASE" > "$WORK_DIR/backup.sql"
+BEFORE_HASH="$(php -r 'echo hash_file("sha256", getenv("NC_FIXTURE_ROOT")."/bukti_harga/legacy_synthetic.pdf");')"
+tar -czf "$WORK_DIR/attachments.tar.gz" -C "$NC_FIXTURE_ROOT" bukti_harga/legacy_synthetic.pdf
 
 echo "[4/6] Running normal upgrade migration (php artisan migrate --force) on $MYSQL_DATABASE"
 php artisan migrate --force --no-interaction
@@ -150,6 +155,7 @@ if [[ "$BEFORE_HASH" != "$RESTORED_HASH" ]]; then
 fi
 
 export DB_DATABASE="$MYSQL_RESTORE_DATABASE"
+export NC_FIXTURE_ROOT="$WORK_DIR/restored_attachments" NC_EXPECTED_HASH="$BEFORE_HASH"
 php artisan migrate --force --no-interaction
 php -r '
 require "vendor/autoload.php";
@@ -158,7 +164,12 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Modules\AduanHarga\Models\AduanHarga;
 use Modules\Komoditas\Models\KomoditasHarga;
 
+config(["filesystems.disks.local.root" => getenv("NC_FIXTURE_ROOT")]);
 $a = AduanHarga::firstOrFail();
+$bytes = Illuminate\Support\Facades\Storage::disk("local")->get($a->foto_bukti);
+if (! is_string($bytes) || hash("sha256", $bytes) !== getenv("NC_EXPECTED_HASH")) {
+    throw new RuntimeException("Restored attachment inaccessible through Laravel");
+}
 $k = KomoditasHarga::firstOrFail();
 if ((int)$a->het_acuan !== 12500 || (int)$k->het_resmi !== 12500) {
     fwrite(STDERR, "Restore DB verification failed!\n");
