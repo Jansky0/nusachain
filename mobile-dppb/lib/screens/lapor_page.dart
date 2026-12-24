@@ -32,6 +32,7 @@ class LaporPage extends StatefulWidget {
 class _LaporPageState extends State<LaporPage> {
   final _formKey = GlobalKey<FormState>();
   final _namaController = TextEditingController(text: 'Rendi');
+  final _teleponController = TextEditingController();
   final _wilayahController = TextEditingController(text: 'Kalabahi (Alor)');
   final _pasarController = TextEditingController();
   final _hargaController = TextEditingController();
@@ -64,13 +65,18 @@ class _LaporPageState extends State<LaporPage> {
   @override
   void initState() {
     super.initState();
-    _loadSavedName();
+    _loadSavedProfile();
   }
 
-  Future<void> _loadSavedName() async {
+  Future<void> _loadSavedProfile() async {
     final savedName = await LocalPrefsService.ambilNamaPelapor();
-    if (mounted && savedName != null && savedName.isNotEmpty) {
+    final savedPhone = await LocalPrefsService.ambilNoTelepon();
+    if (!mounted) return;
+    if (savedName != null && savedName.isNotEmpty) {
       _namaController.text = savedName;
+    }
+    if (savedPhone != null && savedPhone.isNotEmpty) {
+      _teleponController.text = savedPhone;
     }
   }
 
@@ -98,6 +104,7 @@ class _LaporPageState extends State<LaporPage> {
   @override
   void dispose() {
     _namaController.dispose();
+    _teleponController.dispose();
     _wilayahController.dispose();
     _pasarController.dispose();
     _hargaController.dispose();
@@ -122,11 +129,16 @@ class _LaporPageState extends State<LaporPage> {
     final het = int.parse(_hetController.text.trim());
 
     final namaPelapor = _namaController.text.trim();
+    final noTelepon = _teleponController.text.trim();
     await LocalPrefsService.simpanNamaPelapor(namaPelapor);
+    if (noTelepon.isNotEmpty) {
+      await LocalPrefsService.simpanNoTelepon(noTelepon);
+    }
 
     setState(() => _submitting = true);
     final sentToServer = await widget.api.submitAduan(
       namaPelapor: namaPelapor,
+      noTeleponPelapor: noTelepon.isEmpty ? null : noTelepon,
       wilayah: _wilayahController.text.trim(),
       lokasiPasar: pasar,
       namaKomoditas: komoditas,
@@ -356,6 +368,17 @@ class _LaporPageState extends State<LaporPage> {
                     controller: _namaController,
                     decoration: const InputDecoration(labelText: 'Nama Pelapor'),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _teleponController,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Nomor HP / WhatsApp (Opsional)',
+                      hintText: 'Contoh: 081234567890',
+                      helperText:
+                          'Untuk konfirmasi petugas jika perlu tindak lanjut (tidak tampil publik)',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(

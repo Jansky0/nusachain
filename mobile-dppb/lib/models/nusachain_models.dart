@@ -115,6 +115,7 @@ class AduanHarga {
   final int id;
   final String kodeTiket;
   final String namaPelapor;
+  final String? noTeleponPelapor;
   final String kawasan;
   final String? provinsi;
   final String wilayah;
@@ -129,6 +130,7 @@ class AduanHarga {
     required this.id,
     String? kodeTiket,
     required this.namaPelapor,
+    this.noTeleponPelapor,
     this.kawasan = 'Kawasan Tengah',
     this.provinsi,
     required this.wilayah,
@@ -148,6 +150,7 @@ class AduanHarga {
       id: id,
       kodeTiket: _nonEmpty(json['kode_tiket']) ?? '#NC-$id',
       namaPelapor: json['nama_pelapor']?.toString() ?? '-',
+      noTeleponPelapor: _nonEmpty(json['no_telepon_pelapor']),
       kawasan: _nonEmpty(json['kawasan']) ?? 'Kawasan Tengah',
       provinsi: _nonEmpty(json['provinsi']),
       wilayah: json['wilayah']?.toString() ?? '-',
@@ -161,8 +164,11 @@ class AduanHarga {
   }
 
   Map<String, dynamic> toJson() {
+    final cleanPhone = noTeleponPelapor?.trim();
     return {
       'nama_pelapor': namaPelapor,
+      if (cleanPhone != null && cleanPhone.isNotEmpty)
+        'no_telepon_pelapor': cleanPhone,
       'kawasan': kawasan,
       if (provinsi != null) 'provinsi': provinsi,
       'wilayah': wilayah,

@@ -268,7 +268,9 @@ export default function AduanPage() {
                           {row.lokasi_pasar}
                         </div>
                         <div className="text-xs text-slate-500 mt-0.5">
-                          {row.nama_pelapor} · {row.wilayah}
+                          {row.nama_pelapor}
+                          {row.no_telepon_pelapor ? ` (${row.no_telepon_pelapor})` : ""} ·{" "}
+                          {row.wilayah}
                           {row.provinsi ? `, ${row.provinsi}` : ""}
                         </div>
                       </td>

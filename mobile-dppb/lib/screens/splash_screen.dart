@@ -8,11 +8,13 @@ import 'main_tab_page.dart';
 class SplashScreen extends StatefulWidget {
   final ApiService? apiService;
   final Duration splashDuration;
+  final String? initialKawasan;
 
   const SplashScreen({
     super.key,
     this.apiService,
     this.splashDuration = const Duration(milliseconds: 2200),
+    this.initialKawasan,
   });
 
   @override
@@ -55,8 +57,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _bootstrapAndProceed() async {
+    final selectedRegion = widget.initialKawasan ?? 'Semua Wilayah';
+    final kawasanQuery =
+        selectedRegion == 'Semua Wilayah' ? '' : selectedRegion;
     await Future.wait([
-      _api.refreshAll(),
+      _api.refreshAll(kawasan: kawasanQuery),
       Future<void>.delayed(widget.splashDuration),
     ]);
     if (!mounted || _navigated) return;
@@ -65,7 +70,10 @@ class _SplashScreenState extends State<SplashScreen>
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (_, _, _) => MainTabPage(apiService: _api),
+        pageBuilder: (_, _, _) => MainTabPage(
+          apiService: _api,
+          initialRegion: selectedRegion,
+        ),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

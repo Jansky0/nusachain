@@ -11,8 +11,13 @@ import 'logistik_page.dart';
 
 class MainTabPage extends StatefulWidget {
   final ApiService? apiService;
+  final String initialRegion;
 
-  const MainTabPage({super.key, this.apiService});
+  const MainTabPage({
+    super.key,
+    this.apiService,
+    this.initialRegion = 'Semua Wilayah',
+  });
 
   @override
   State<MainTabPage> createState() => _MainTabPageState();
@@ -39,6 +44,9 @@ class _MainTabPageState extends State<MainTabPage> {
   @override
   void initState() {
     super.initState();
+    _selectedRegion = _regions.contains(widget.initialRegion)
+        ? widget.initialRegion
+        : 'Semua Wilayah';
     _api = widget.apiService ?? ApiService();
     _api.addListener(_onApiChanged);
     if (widget.apiService == null) {

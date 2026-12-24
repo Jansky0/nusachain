@@ -4,6 +4,8 @@ class LocalPrefsService {
   static const String _keyBaseUrl = 'api_base_url';
   static const String _keyKawasan = 'selected_kawasan';
   static const String _keyNamaPelapor = 'nama_pelapor';
+  static const String _keyNoTelepon = 'no_telepon_pelapor';
+  static const String _keyOnboardingSelesai = 'onboarding_selesai';
 
   static Future<void> simpanBaseUrl(String url) async {
     try {
@@ -62,12 +64,51 @@ class LocalPrefsService {
     }
   }
 
+  static Future<void> simpanNoTelepon(String telp) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyNoTelepon, telp.trim());
+    } catch (_) {
+      // Ignore plugin errors in unsupported/test environments.
+    }
+  }
+
+  static Future<String?> ambilNoTelepon() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.getString(_keyNoTelepon)?.trim();
+      return (value == null || value.isEmpty) ? null : value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setSudahOnboarding(bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_keyOnboardingSelesai, value);
+    } catch (_) {
+      // Ignore plugin errors in unsupported/test environments.
+    }
+  }
+
+  static Future<bool> sudahOnboarding() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_keyOnboardingSelesai) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> hapusPreferensi() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_keyBaseUrl);
       await prefs.remove(_keyKawasan);
       await prefs.remove(_keyNamaPelapor);
+      await prefs.remove(_keyNoTelepon);
+      await prefs.remove(_keyOnboardingSelesai);
     } catch (_) {
       // Ignore plugin errors in unsupported/test environments.
     }

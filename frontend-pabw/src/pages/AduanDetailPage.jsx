@@ -171,6 +171,22 @@ export default function AduanDetailPage() {
               {aduan.provinsi ? `, ${aduan.provinsi}` : ""} ({aduan.kawasan}) ·{" "}
               {formatDate(aduan.created_at, "long")}
             </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="text-slate-500">Kontak pelapor:</span>
+              {aduan.no_telepon_pelapor ? (
+                <a
+                  href={`tel:${aduan.no_telepon_pelapor}`}
+                  className="font-medium text-primary-700 hover:underline tabular-nums"
+                >
+                  {aduan.no_telepon_pelapor}
+                </a>
+              ) : (
+                <span className="text-slate-400">Tidak dicantumkan</span>
+              )}
+              <span className="text-[11px] text-slate-400">
+                (privat · hanya tampil untuk petugas)
+              </span>
+            </div>
           </header>
 
           <div className="p-5 space-y-5">

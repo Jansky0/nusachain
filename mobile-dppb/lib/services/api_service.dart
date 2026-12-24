@@ -196,6 +196,7 @@ class ApiService extends ChangeNotifier {
 
   Future<bool> submitAduan({
     required String namaPelapor,
+    String? noTeleponPelapor,
     required String wilayah,
     required String lokasiPasar,
     required String namaKomoditas,
@@ -208,10 +209,15 @@ class ApiService extends ChangeNotifier {
         (kawasan != null && kawasan.trim().isNotEmpty)
             ? kawasan.trim()
             : (activeKawasan ?? 'Kawasan Tengah');
+    final cleanPhone =
+        (noTeleponPelapor != null && noTeleponPelapor.trim().isNotEmpty)
+            ? noTeleponPelapor.trim()
+            : null;
 
     final aduanDraft = AduanHarga(
       id: 0,
       namaPelapor: namaPelapor,
+      noTeleponPelapor: cleanPhone,
       kawasan: resolvedKawasan,
       wilayah: wilayah,
       lokasiPasar: lokasiPasar,
@@ -248,6 +254,7 @@ class ApiService extends ChangeNotifier {
       id: nowId,
       kodeTiket: '#NC-${nowId % 100000}',
       namaPelapor: namaPelapor,
+      noTeleponPelapor: cleanPhone,
       kawasan: resolvedKawasan,
       wilayah: wilayah,
       lokasiPasar: lokasiPasar,

@@ -95,7 +95,8 @@ class NusaChainApiController extends Controller
             ->with('user:id,name,email')
             ->when($kawasan !== '', fn (Builder $query) => $query->where('kawasan', $kawasan))
             ->latest()
-            ->get();
+            ->get()
+            ->makeHidden('no_telepon_pelapor');
 
         return response()->json($rows);
     }
@@ -128,6 +129,7 @@ class NusaChainApiController extends Controller
     {
         $validated = $request->validate([
             'nama_pelapor' => ['required', 'string', 'max:100'],
+            'no_telepon_pelapor' => ['nullable', 'string', 'max:25'],
             'kawasan' => ['nullable', 'string', 'max:40'],
             'provinsi' => ['nullable', 'string', 'max:80'],
             'wilayah' => ['required', 'string', 'max:100'],

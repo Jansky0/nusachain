@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'screens/onboarding_location_page.dart';
 import 'screens/splash_screen.dart';
 import 'services/api_service.dart';
+import 'services/local_prefs_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -11,11 +13,13 @@ void main() {
 class NusaChainApp extends StatelessWidget {
   final ApiService? apiService;
   final Duration splashDuration;
+  final bool skipOnboarding;
 
   const NusaChainApp({
     super.key,
     this.apiService,
     this.splashDuration = const Duration(milliseconds: 2200),
+    this.skipOnboarding = false,
   });
 
   @override
@@ -59,10 +63,75 @@ class NusaChainApp extends StatelessWidget {
           },
         );
       },
-      home: SplashScreen(
-        apiService: apiService,
-        splashDuration: splashDuration,
-      ),
+      home: skipOnboarding
+          ? SplashScreen(
+              apiService: apiService,
+              splashDuration: splashDuration,
+            )
+          : _StartupGate(
+              apiService: apiService,
+              splashDuration: splashDuration,
+            ),
+    );
+  }
+}
+
+class _StartupGate extends StatefulWidget {
+  final ApiService? apiService;
+  final Duration splashDuration;
+
+  const _StartupGate({
+    this.apiService,
+    required this.splashDuration,
+  });
+
+  @override
+  State<_StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<_StartupGate> {
+  late final Future<({bool done, String? kawasan})> _stateFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _stateFuture = _loadStartupState();
+  }
+
+  Future<({bool done, String? kawasan})> _loadStartupState() async {
+    final done = await LocalPrefsService.sudahOnboarding();
+    final kawasan = await LocalPrefsService.ambilKawasan();
+    return (done: done, kawasan: kawasan);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<({bool done, String? kawasan})>(
+      future: _stateFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            backgroundColor: AppTheme.background,
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        final data = snapshot.data ?? (done: false, kawasan: null);
+        if (!data.done) {
+          return OnboardingLocationPage(
+            apiService: widget.apiService,
+            splashDuration: widget.splashDuration,
+          );
+        }
+
+        return SplashScreen(
+          apiService: widget.apiService,
+          splashDuration: widget.splashDuration,
+          initialKawasan: data.kawasan,
+        );
+      },
     );
   }
 }

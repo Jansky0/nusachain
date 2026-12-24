@@ -24,6 +24,7 @@ void main() {
       NusaChainApp(
         apiService: api,
         splashDuration: const Duration(milliseconds: 250),
+        skipOnboarding: true,
       ),
     );
     await tester.pump();
@@ -191,6 +192,7 @@ void main() {
     const aduan = AduanHarga(
       id: 0,
       namaPelapor: 'Siti Aminah',
+      noTeleponPelapor: '081234567890',
       kawasan: 'Kawasan Timur',
       provinsi: 'Maluku',
       wilayah: 'Saumlaki (Kep. Tanimbar)',
@@ -204,6 +206,7 @@ void main() {
 
     final json = aduan.toJson();
     expect(json['nama_pelapor'], 'Siti Aminah');
+    expect(json['no_telepon_pelapor'], '081234567890');
     expect(json['kawasan'], 'Kawasan Timur');
     expect(json['provinsi'], 'Maluku');
     expect(json['wilayah'], 'Saumlaki (Kep. Tanimbar)');
@@ -225,12 +228,15 @@ void main() {
       statusVerifikasi: 'Menunggu Verifikasi',
     );
     expect(aduanNoProv.toJson().containsKey('provinsi'), isFalse);
+    expect(aduanNoProv.toJson().containsKey('no_telepon_pelapor'), isFalse);
   });
 
   test('LocalPrefsService saves, reads, and clears preferences', () async {
     await LocalPrefsService.simpanBaseUrl('https://nusachain.sikc.my.id/api/v1');
     await LocalPrefsService.simpanKawasan('Kawasan Timur');
     await LocalPrefsService.simpanNamaPelapor('Andika');
+    await LocalPrefsService.simpanNoTelepon('081299998888');
+    await LocalPrefsService.setSudahOnboarding(true);
 
     expect(
       await LocalPrefsService.ambilBaseUrl(),
@@ -238,12 +244,60 @@ void main() {
     );
     expect(await LocalPrefsService.ambilKawasan(), 'Kawasan Timur');
     expect(await LocalPrefsService.ambilNamaPelapor(), 'Andika');
+    expect(await LocalPrefsService.ambilNoTelepon(), '081299998888');
+    expect(await LocalPrefsService.sudahOnboarding(), isTrue);
 
     await LocalPrefsService.hapusPreferensi();
 
     expect(await LocalPrefsService.ambilBaseUrl(), isNull);
     expect(await LocalPrefsService.ambilKawasan(), isNull);
     expect(await LocalPrefsService.ambilNamaPelapor(), isNull);
+    expect(await LocalPrefsService.ambilNoTelepon(), isNull);
+    expect(await LocalPrefsService.sudahOnboarding(), isFalse);
+  });
+
+  testWidgets(
+      'First launch OnboardingLocationPage saves region/profile then enters Splash and MainTabPage',
+      (WidgetTester tester) async {
+    final api = ApiService(initialBaseUrl: 'http://127.0.0.1:9999/api/v1');
+
+    await tester.pumpWidget(
+      NusaChainApp(
+        apiService: api,
+        splashDuration: const Duration(milliseconds: 200),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Wilayah Pantauan'), findsOneWidget);
+
+    await tester.tap(find.text('Kawasan Timur'));
+    await tester.pump();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Rizal');
+    await tester.enterText(fields.at(1), '081234567890');
+    await tester.scrollUntilVisible(
+      find.text('Lanjutkan & Muat Data'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    await tester.tap(find.text('Lanjutkan & Muat Data'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(await LocalPrefsService.sudahOnboarding(), isTrue);
+    expect(await LocalPrefsService.ambilKawasan(), 'Kawasan Timur');
+    expect(await LocalPrefsService.ambilNamaPelapor(), 'Rizal');
+    expect(await LocalPrefsService.ambilNoTelepon(), '081234567890');
+
+    expect(find.text('NusaChain'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(find.text('Beranda'), findsOneWidget);
+    expect(find.text('Kawasan Timur'), findsWidgets);
   });
 
   testWidgets('LogistikPage FutureBuilder renders vessel data cleanly',
