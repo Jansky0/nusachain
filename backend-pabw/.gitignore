@@ -9,6 +9,8 @@
 !/storage/app/public/.gitignore
 /storage/framework/cache/data/*
 /storage/framework/sessions/*
+/storage/framework/testing/*
+!/storage/framework/testing/.gitignore
 /storage/framework/views/*.php
 /storage/logs/*.log
 /bootstrap/cache/*.php
