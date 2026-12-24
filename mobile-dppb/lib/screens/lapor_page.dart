@@ -313,28 +313,18 @@ class _LaporPageState extends State<LaporPage> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Guided 3-step connected header
+          // Guided 3-step connected header (wraps cleanly at large text scales)
           StyledCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                const _StepPill(step: '1', label: 'Komoditas'),
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    color: AppTheme.primarySoft,
-                  ),
-                ),
-                const _StepPill(step: '2', label: 'Harga'),
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    color: AppTheme.primarySoft,
-                  ),
-                ),
-                const _StepPill(step: '3', label: 'Tiket'),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: const [
+                _StepPill(step: '1', label: 'Komoditas'),
+                _StepPill(step: '2', label: 'Harga'),
+                _StepPill(step: '3', label: 'Tiket'),
               ],
             ),
           ),
@@ -352,86 +342,93 @@ class _LaporPageState extends State<LaporPage> {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 10),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: 2.3,
-                    children: _komoditasCatalog.entries.map((entry) {
-                      final active = _selectedKomoditas == entry.key;
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          setState(() {
-                            _selectedKomoditas = entry.key;
-                            _hetController.text = entry.value.het.toString();
-                          });
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            gradient: active
-                                ? const LinearGradient(
-                                    colors: [AppTheme.primarySoft, Color(0xFFF0F9FF)],
-                                  )
-                                : null,
-                            color: active ? null : AppTheme.background,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: active ? AppTheme.primary : AppTheme.border,
-                              width: active ? 1.6 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                entry.value.icon,
-                                size: 20,
-                                color: active ? AppTheme.primary : AppTheme.textSecondary,
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isVeryNarrow = constraints.maxWidth < 260;
+                      final itemWidth = isVeryNarrow
+                          ? constraints.maxWidth
+                          : (constraints.maxWidth - 10) / 2;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: _komoditasCatalog.entries.map((entry) {
+                          final active = _selectedKomoditas == entry.key;
+                          return SizedBox(
+                            width: itemWidth,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                setState(() {
+                                  _selectedKomoditas = entry.key;
+                                  _hetController.text = entry.value.het.toString();
+                                });
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                decoration: BoxDecoration(
+                                  gradient: active
+                                      ? const LinearGradient(
+                                          colors: [AppTheme.primarySoft, Color(0xFFF0F9FF)],
+                                        )
+                                      : null,
+                                  color: active ? null : AppTheme.background,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: active ? AppTheme.primary : AppTheme.border,
+                                    width: active ? 1.6 : 1,
+                                  ),
+                                ),
+                                child: Row(
                                   children: [
-                                    Text(
-                                      entry.key,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: active
-                                            ? AppTheme.primaryDark
-                                            : AppTheme.textPrimary,
+                                    Icon(
+                                      entry.value.icon,
+                                      size: 20,
+                                      color: active ? AppTheme.primary : AppTheme.textSecondary,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            entry.key,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: active
+                                                  ? AppTheme.primaryDark
+                                                  : AppTheme.textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            'HET ${formatRupiah(entry.value.het)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    Text(
-                                      'HET ${formatRupiah(entry.value.het)}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        color: AppTheme.textSecondary,
+                                    if (active)
+                                      const Icon(
+                                        Icons.check_circle,
+                                        size: 15,
+                                        color: AppTheme.primary,
                                       ),
-                                    ),
                                   ],
                                 ),
                               ),
-                              if (active)
-                                const Icon(
-                                  Icons.check_circle,
-                                  size: 15,
-                                  color: AppTheme.primary,
-                                ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        }).toList(),
                       );
-                    }).toList(),
+                    },
                   ),
                   const SizedBox(height: 16),
                   const Text(
@@ -904,8 +901,11 @@ class _LaporPageState extends State<LaporPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

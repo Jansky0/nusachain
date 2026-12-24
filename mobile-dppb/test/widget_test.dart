@@ -480,4 +480,55 @@ void main() {
 
     expect(find.text('Info Pangan Hari Ini'), findsOneWidget);
   });
+
+  testWidgets('LaporPage renders nullable reference price cleanly at 360x640 (1.6x text) and 412x915 (1.0x text)',
+      (WidgetTester tester) async {
+    for (final cfg in [
+      (size: const Size(360, 640), scale: 1.6),
+      (size: const Size(412, 915), scale: 1.0),
+    ]) {
+      tester.view.physicalSize = cfg.size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = makeApi();
+      api.aduans = [
+        const AduanHarga(
+          id: 0,
+          kodeTiket: '#NC-0901',
+          namaPelapor: 'Pelapor Warga',
+          wilayah: 'Kalabahi (Alor)',
+          lokasiPasar: 'Pasar Inpres',
+          namaKomoditas: 'Komoditas Baru',
+          hargaDilaporkan: 18500,
+          hetAcuan: null,
+          statusAcuan: 'Belum Tersedia',
+          statusVerifikasi: 'Menunggu Verifikasi',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: cfg.size,
+              textScaler: TextScaler.linear(cfg.scale),
+            ),
+            child: Scaffold(
+              body: LaporPage(api: api, onGoHome: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.textContaining('Harga acuan belum tersedia'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Harga acuan belum tersedia'), findsOneWidget);
+    }
+  });
 }

@@ -158,25 +158,27 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-slate-100">
-            <div className="text-xs text-slate-500 mb-2">
-              Isi cepat akun demo (kata sandi: password)
+          {import.meta.env.DEV && (
+            <div className="mt-6 pt-4 border-t border-slate-100">
+              <div className="text-xs text-slate-500 mb-2">
+                Isi cepat akun demo development
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {DEMO_OFFICERS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() =>
+                      setForm({ login: acc.email, password: acc.password })
+                    }
+                    className="nc-btn-secondary py-1.5 px-2 text-xs"
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {DEMO_OFFICERS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() =>
-                    setForm({ login: acc.email, password: acc.password })
-                  }
-                  className="nc-btn-secondary py-1.5 px-2 text-xs"
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -198,8 +198,8 @@ export default function AduanPage() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+            <div className="relative flex-1 min-w-0 sm:w-64">
               <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -212,7 +212,7 @@ export default function AduanPage() {
             <select
               value={kawasan}
               onChange={(e) => setKawasan(e.target.value)}
-              className="nc-select px-2.5 py-1.5 text-xs"
+              className="nc-select w-full sm:w-auto max-w-full px-2.5 py-1.5 text-xs"
             >
               {KAWASAN_OPTIONS.map((opt) => (
                 <option key={opt.value || "all"} value={opt.value}>
