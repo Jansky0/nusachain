@@ -1,7 +1,7 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 
 export async function apiRequest(path, options = {}) {
-  const token = localStorage.getItem("access_token");
+  const token = sessionStorage.getItem("access_token");
   const isFormData = options.body instanceof FormData;
 
   const headers = {
@@ -30,8 +30,8 @@ export async function apiRequest(path, options = {}) {
 
   if (!response.ok) {
     if (response.status === 401 && token) {
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("user");
+      sessionStorage.removeItem("access_token");
+      sessionStorage.removeItem("user");
       window.dispatchEvent(new Event("auth:expired"));
     }
 

@@ -95,6 +95,7 @@ export default function MaritimeMap({
 
   const [layerMode, setLayerMode] = useState("all");
   const [basemap, setBasemap] = useState("osm");
+  const [tileError, setTileError] = useState(false);
 
   const selectedVessel = useMemo(() => {
     if (!kapals.length || selectedVesselId == null) return null;
@@ -121,6 +122,8 @@ export default function MaritimeMap({
 
     const cfg = BASEMAPS.osm;
     tileLayerRef.current = L.tileLayer(cfg.url, cfg.options).addTo(map);
+    tileLayerRef.current.on("tileerror", () => setTileError(true));
+    tileLayerRef.current.on("tileload", () => setTileError(false));
 
     layersRef.current = {
       ports: L.layerGroup().addTo(map),
@@ -158,6 +161,8 @@ export default function MaritimeMap({
       map.removeLayer(tileLayerRef.current);
     }
     tileLayerRef.current = L.tileLayer(cfg.url, cfg.options).addTo(map);
+    tileLayerRef.current.on("tileerror", () => setTileError(true));
+    tileLayerRef.current.on("tileload", () => setTileError(false));
     tileLayerRef.current.bringToBack();
   }, [basemap]);
 
@@ -433,6 +438,11 @@ export default function MaritimeMap({
       <div className="grid lg:grid-cols-12">
         <div className="lg:col-span-8 xl:col-span-9 relative h-[400px] lg:h-[468px] bg-slate-200">
           <div ref={mapContainerRef} className="h-full w-full z-0" />
+          {tileError && (
+            <div className="absolute bottom-3 left-3 right-3 sm:right-auto z-[450] px-3 py-2 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Layanan peta eksternal sedang tidak terjangkau. Posisi kapal &amp; daftar armada tetap tersedia di panel samping.
+            </div>
+          )}
 
           <div className="hidden sm:flex absolute top-3 right-3 z-[400] items-center gap-3 px-2.5 py-1 rounded bg-white/95 border border-slate-300/80 text-[11px] text-slate-700">
             <span className="inline-flex items-center gap-1.5">
@@ -544,6 +554,9 @@ export default function MaritimeMap({
                         </div>
                         <div className="tabular-nums text-slate-500">
                           Posisi: {formatCoord(kapal.latitude, kapal.longitude)}
+                        </div>
+                        <div className="text-[10.5px] text-slate-500">
+                          Sumber: {kapal.sumber_data || "Manual Petugas"}
                         </div>
                         <div className="text-slate-700 leading-snug">
                           Muatan ({Number(kapal.kapasitas_ton).toLocaleString("id-ID")} ton):{" "}

@@ -4,7 +4,7 @@ import { apiRequest } from "../api/client";
 const AuthContext = createContext(null);
 
 function getSavedUser() {
-  const savedUser = localStorage.getItem("user");
+  const savedUser = sessionStorage.getItem("user");
   if (!savedUser) return null;
   try {
     return JSON.parse(savedUser);
@@ -14,10 +14,12 @@ function getSavedUser() {
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem("access_token"));
+  const [token, setToken] = useState(() => sessionStorage.getItem("access_token"));
   const [user, setUser] = useState(getSavedUser);
 
   function clearSession() {
+    sessionStorage.removeItem("access_token");
+    sessionStorage.removeItem("user");
     localStorage.removeItem("access_token");
     localStorage.removeItem("user");
     setToken(null);
@@ -29,11 +31,11 @@ export function AuthProvider({ children }) {
 
     apiRequest("/auth/me")
       .then((me) => {
-        localStorage.setItem("user", JSON.stringify(me));
+        sessionStorage.setItem("user", JSON.stringify(me));
         setUser(me);
       })
       .catch((err) => {
-        if (err.status === 401) clearSession();
+        if (err.status === 401 || err.status === 403) clearSession();
       });
   }, [token]);
 
@@ -43,8 +45,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   function login(accessToken, userData) {
-    localStorage.setItem("access_token", accessToken);
-    localStorage.setItem("user", JSON.stringify(userData));
+    sessionStorage.setItem("access_token", accessToken);
+    sessionStorage.setItem("user", JSON.stringify(userData));
     setToken(accessToken);
     setUser(userData);
   }

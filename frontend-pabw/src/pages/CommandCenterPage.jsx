@@ -487,6 +487,90 @@ export default function CommandCenterPage() {
         </div>
       </section>
 
+      {/* Prioritas Wilayah Operasional (Evaluasi Per Wilayah) */}
+      {(overview?.wilayah_prioritas || []).length > 0 && (
+        <section className="nc-card overflow-hidden">
+          <div className="nc-card-header px-5 py-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Prioritas Penanganan per Wilayah
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Dievaluasi terpisah per wilayah berdasarkan stok fisik, penundaan kapal, disparitas harga, dan antrean aduan.
+              </p>
+            </div>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {overview.wilayah_prioritas.length} wilayah
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50/80 text-[11px] font-medium text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-2.5">Wilayah</th>
+                  <th className="px-4 py-2.5">Prioritas</th>
+                  <th className="px-4 py-2.5">Stok Terendah</th>
+                  <th className="px-4 py-2.5">Kapal Tertunda</th>
+                  <th className="px-4 py-2.5">Aduan Aktif</th>
+                  <th className="px-4 py-2.5">Disparitas Maks</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {overview.wilayah_prioritas.slice(0, 6).map((item) => {
+                  const dotClass =
+                    item.level === "Siaga 1"
+                      ? "bg-red-600"
+                      : item.level === "Waspada"
+                        ? "bg-amber-500"
+                        : item.level === "Pantau"
+                          ? "bg-sky-600"
+                          : "bg-emerald-500";
+                  return (
+                    <tr key={item.wilayah} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium text-slate-900">
+                          {item.wilayah}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {item.kawasan}
+                          {item.provinsi ? ` · ${item.provinsi}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                          <span className={`w-2 h-2 rounded-full ${dotClass}`} />
+                          {item.level}
+                        </span>
+                      </td>
+                      <td
+                        className={`px-4 py-2.5 tabular-nums whitespace-nowrap ${
+                          item.ketahanan_terendah_hari < 4
+                            ? "text-red-700 font-semibold"
+                            : "text-slate-700"
+                        }`}
+                      >
+                        {item.ketahanan_terendah_hari} hari
+                      </td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-700">
+                        {item.kapal_tertunda}
+                      </td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-700">
+                        {item.aduan_menunggu}
+                      </td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-700">
+                        {Number(item.disparitas_maks_persen) > 0
+                          ? `+${Number(item.disparitas_maks_persen).toFixed(1)}%`
+                          : "Normal"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {/* Full-Width 2-Pane Split GIS Console */}
       <MaritimeMap
         kapals={kapals}
