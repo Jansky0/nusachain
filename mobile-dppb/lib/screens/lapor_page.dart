@@ -12,7 +12,6 @@ class LaporPage extends StatefulWidget {
   final String selectedRegion;
   final String? prefillKomoditas;
   final String? prefillWilayah;
-  final int? prefillHet;
   final int prefillTick;
   final VoidCallback onGoHome;
 
@@ -22,7 +21,6 @@ class LaporPage extends StatefulWidget {
     this.selectedRegion = 'Semua Wilayah',
     this.prefillKomoditas,
     this.prefillWilayah,
-    this.prefillHet,
     this.prefillTick = 0,
     required this.onGoHome,
   });
@@ -38,7 +36,6 @@ class _LaporPageState extends State<LaporPage> {
   final _wilayahController = TextEditingController();
   final _pasarController = TextEditingController();
   final _hargaController = TextEditingController();
-  final _hetController = TextEditingController(text: '12500');
   final _keteranganController = TextEditingController();
 
   final _picker = ImagePicker();
@@ -47,11 +44,11 @@ class _LaporPageState extends State<LaporPage> {
   String? _fotoNama;
   bool _submitting = false;
 
-  static const Map<String, ({int het, IconData icon})> _komoditasCatalog = {
-    'Beras Medium': (het: 12500, icon: Icons.rice_bowl_outlined),
-    'Minyak Goreng Kita': (het: 15700, icon: Icons.water_drop_outlined),
-    'Gula Pasir Curah': (het: 17500, icon: Icons.grain_outlined),
-    'LPG 3 Kg': (het: 20000, icon: Icons.local_fire_department_outlined),
+  static const Map<String, ({String unit, IconData icon})> _komoditasCatalog = {
+    'Beras Medium': (unit: 'kg', icon: Icons.rice_bowl_outlined),
+    'Minyak Goreng Kita': (unit: 'liter', icon: Icons.water_drop_outlined),
+    'Gula Pasir Curah': (unit: 'kg', icon: Icons.grain_outlined),
+    'LPG 3 Kg': (unit: 'tabung', icon: Icons.local_fire_department_outlined),
   };
 
   static const List<String> _conditionTags = [
@@ -61,15 +58,22 @@ class _LaporPageState extends State<LaporPage> {
     'Nota Tersedia',
   ];
 
-  static const Map<String, String> _defaultCityByKawasan = {
-    'Kawasan Barat': 'Ranai (Natuna)',
-    'Kawasan Tengah': 'Kalabahi (Alor)',
-    'Kawasan Timur': 'Saumlaki (Kep. Tanimbar)',
-  };
+  String _unitFor(String commodity) {
+    final region = _wilayahController.text.trim().toLowerCase();
+    final units = widget.api.komoditas
+        .where((k) => k.namaKomoditas == commodity && k.wilayah.trim().toLowerCase() == region)
+        .map((k) => k.satuan)
+        .toSet();
+    return units.length == 1 ? units.single : _komoditasCatalog[commodity]!.unit;
+  }
 
   @override
   void initState() {
     super.initState();
+    if (_komoditasCatalog.containsKey(widget.prefillKomoditas)) {
+      _selectedKomoditas = widget.prefillKomoditas!;
+    }
+    _wilayahController.text = widget.prefillWilayah ?? '';
     _loadSavedProfile();
   }
 
@@ -96,13 +100,9 @@ class _LaporPageState extends State<LaporPage> {
       if (widget.prefillWilayah != null && widget.prefillWilayah!.isNotEmpty) {
         _wilayahController.text = widget.prefillWilayah!;
       }
-      if (widget.prefillHet != null && widget.prefillHet! > 0) {
-        _hetController.text = widget.prefillHet.toString();
-      }
     } else if (widget.selectedRegion != oldWidget.selectedRegion &&
         widget.selectedRegion != 'Semua Wilayah') {
-      _wilayahController.text =
-          _defaultCityByKawasan[widget.selectedRegion] ?? widget.selectedRegion;
+      _wilayahController.clear();
     }
   }
 
@@ -113,7 +113,6 @@ class _LaporPageState extends State<LaporPage> {
     _wilayahController.dispose();
     _pasarController.dispose();
     _hargaController.dispose();
-    _hetController.dispose();
     _keteranganController.dispose();
     super.dispose();
   }
@@ -166,7 +165,6 @@ class _LaporPageState extends State<LaporPage> {
     final komoditas = _selectedKomoditas;
     final pasar = _pasarController.text.trim();
     final harga = int.parse(_hargaController.text.trim());
-    final het = int.parse(_hetController.text.trim());
 
     final namaPelapor = _namaController.text.trim();
     final noTelepon = _teleponController.text.trim();
@@ -183,7 +181,7 @@ class _LaporPageState extends State<LaporPage> {
       lokasiPasar: pasar,
       namaKomoditas: komoditas,
       hargaDilaporkan: harga,
-      hetAcuan: het,
+      satuan: _unitFor(komoditas),
       kawasan: widget.selectedRegion == 'Semua Wilayah' ? null : widget.selectedRegion,
       keterangan: _keteranganController.text.trim().isEmpty
           ? null
@@ -300,14 +298,6 @@ class _LaporPageState extends State<LaporPage> {
   @override
   Widget build(BuildContext context) {
     final aduans = widget.api.aduans;
-    final enteredHarga = int.tryParse(_hargaController.text.trim());
-    final enteredHet = int.tryParse(_hetController.text.trim());
-    final hasDiff = enteredHarga != null && enteredHet != null && enteredHet > 0;
-    final diffAmount = hasDiff ? enteredHarga - enteredHet : 0;
-    final diffPercent = hasDiff
-        ? (((enteredHarga - enteredHet) / enteredHet) * 100).toStringAsFixed(1)
-        : '0';
-
     return RefreshIndicator(
       onRefresh: () => widget.api.refreshAll(),
       child: ListView(
@@ -360,7 +350,6 @@ class _LaporPageState extends State<LaporPage> {
                               onTap: () {
                                 setState(() {
                                   _selectedKomoditas = entry.key;
-                                  _hetController.text = entry.value.het.toString();
                                 });
                               },
                               child: Container(
@@ -404,7 +393,7 @@ class _LaporPageState extends State<LaporPage> {
                                             ),
                                           ),
                                           Text(
-                                            'HET ${formatRupiah(entry.value.het)}',
+                                            'Per ${_unitFor(entry.key)}',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
@@ -458,6 +447,7 @@ class _LaporPageState extends State<LaporPage> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _wilayahController,
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(labelText: 'Wilayah / Kabupaten'),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
                   ),
@@ -471,65 +461,20 @@ class _LaporPageState extends State<LaporPage> {
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _hargaController,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Harga Pasar (Rp)',
-                            hintText: '18500',
-                          ),
-                          validator: (v) {
-                            final parsed = int.tryParse((v ?? '').trim());
-                            if (parsed == null || parsed < 100) {
-                              return 'Minimal Rp 100';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _hetController,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(labelText: 'HET Acuan (Rp)'),
-                          validator: (v) {
-                            final parsed = int.tryParse((v ?? '').trim());
-                            if (parsed == null || parsed < 100) {
-                              return 'Minimal Rp 100';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (hasDiff) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: diffAmount > 0 ? AppTheme.dangerSoft : AppTheme.successSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        diffAmount > 0
-                            ? 'Selisih: +${formatRupiah(diffAmount)} (+$diffPercent% di atas HET)'
-                            : 'Harga masih sesuai/di bawah HET resmi',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: diffAmount > 0 ? AppTheme.danger : AppTheme.success,
-                        ),
-                      ),
+                  TextFormField(
+                    controller: _hargaController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Harga pasar (Rp per ${_unitFor(_selectedKomoditas)})',
+                      hintText: '18500',
+                      helperText: 'Harga acuan diperiksa sesuai wilayah dan satuan setelah laporan diterima.',
+                      helperMaxLines: 4,
                     ),
-                  ],
+                    validator: (v) {
+                      final parsed = int.tryParse((v ?? '').trim());
+                      return parsed == null || parsed < 100 ? 'Minimal Rp 100' : null;
+                    },
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'Tag Kondisi Cepat (Opsional):',
@@ -863,6 +808,14 @@ class _LaporPageState extends State<LaporPage> {
                             : '${formatRupiah(ticket.hargaDilaporkan)} (Harga acuan belum tersedia)',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
+                      if (ticket.hetAcuan != null && ticket.hetAcuan! > 0)
+                        Text(
+                          ticket.hargaDilaporkan == ticket.hetAcuan
+                              ? 'Sama dengan harga acuan'
+                              : '${formatRupiah((ticket.hargaDilaporkan - ticket.hetAcuan!).abs())} '
+                                  '${ticket.hargaDilaporkan > ticket.hetAcuan! ? "di atas" : "di bawah"} harga acuan',
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       if (ticket.ringkasanPublik != null &&
                           ticket.ringkasanPublik!.isNotEmpty) ...[
                         const SizedBox(height: 6),

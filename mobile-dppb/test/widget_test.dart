@@ -419,6 +419,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Rendi'), findsNothing);
+    expect(find.textContaining('HET Rp'), findsNothing);
+    await tester.tap(find.text('Minyak Goreng Kita'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Harga pasar (Rp per liter)'), 180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('HET Acuan (Rp)'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Foto Bukti Harga / Nota (Opsional)'),
       300,

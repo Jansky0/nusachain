@@ -11,7 +11,6 @@ class HargaPage extends StatefulWidget {
   final void Function({
     required String komoditas,
     required String wilayah,
-    required int het,
   }) onReportPrice;
 
   const HargaPage({
@@ -148,7 +147,6 @@ class _HargaPageState extends State<HargaPage> {
                         onReportTap: () => widget.onReportPrice(
                           komoditas: item.namaKomoditas,
                           wilayah: item.wilayah,
-                          het: item.hetResmi,
                         ),
                       ),
                     ),

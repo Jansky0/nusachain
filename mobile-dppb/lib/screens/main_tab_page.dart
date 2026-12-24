@@ -32,7 +32,6 @@ class _MainTabPageState extends State<MainTabPage> {
   // Cross-tab prefill state (Harga -> Lapor)
   String? _prefillKomoditas;
   String? _prefillWilayah;
-  int? _prefillHet;
   int _prefillTick = 0;
 
   static const List<String> _regions = [
@@ -84,12 +83,10 @@ class _MainTabPageState extends State<MainTabPage> {
   void _jumpToLaporWithPrefill({
     required String komoditas,
     required String wilayah,
-    required int het,
   }) {
     setState(() {
       _prefillKomoditas = komoditas;
       _prefillWilayah = wilayah;
-      _prefillHet = het;
       _prefillTick++;
       _currentIndex = 4;
     });
@@ -391,7 +388,6 @@ class _MainTabPageState extends State<MainTabPage> {
         selectedRegion: _selectedRegion,
         prefillKomoditas: _prefillKomoditas,
         prefillWilayah: _prefillWilayah,
-        prefillHet: _prefillHet,
         prefillTick: _prefillTick,
         onGoHome: () => setState(() => _currentIndex = 0),
       ),
