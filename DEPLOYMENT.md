@@ -6,7 +6,8 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
 
 ## 1. Backend Laravel (`backend-pabw`)
 
-1. Salin `deploy/backend.env.production.example` menjadi `backend-pabw/.env`, lalu isi `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, `DB_*`, `CORS_ALLOWED_ORIGINS`, `SANCTUM_TOKEN_EXPIRATION` (default `480` menit / 8 jam), dan `ADMIN_*`.
+1. Salin `deploy/backend.env.production.example` menjadi `backend-pabw/.env`, lalu isi `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=Asia/Jakarta`, `DB_*` (`DB_CHARSET=utf8mb4`), `CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXIES=127.0.0.1`, `LOG_DAILY_DAYS=30`, `QUEUE_CONNECTION=sync`, `SANCTUM_TOKEN_EXPIRATION` (default `480` menit / 8 jam), dan `ADMIN_*`.
+   > **Queue worker & scheduler:** arsitektur saat ini memproses seluruh permintaan secara sinkron (`QUEUE_CONNECTION=sync`) tanpa job terjadwal wajib. Jika kelak menambahkan async job, ubah ke `QUEUE_CONNECTION=database` dan aktifkan Supervisor worker.
 2. Instal dependensi & optimize:
    ```bash
    composer install --no-dev --optimize-autoloader
@@ -24,6 +25,7 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
    - Pertahankan `APP_KEY` yang sama di seluruh replika. Rotasi kunci memengaruhi pemulihan respons yang hilang. Simpan token dan bukti secara privat. Gunakan HTTPS serta samarkan header, URL pelacakan dan log akses proxy. Daftar publik menggunakan `PublicAduanResource`. Pemilik membaca status melalui `GET /api/v1/aduan/track` dengan `Authorization: Bearer <tracking_token>`. Rute lama tetap tersedia selama transisi. Rilis backend sebelum memperbarui Flutter.
    - Idempotency menggunakan `payload_hash` kanonis (termasuk `foto_sha256` isi lampiran) dan penanganan race condition `QueryException` (`23000`/`23505`) baik pada `POST /api/v1/aduan` maupun `POST /api/logistik/{id}/terima-pasokan`.
 4. **Backup & Pemulihan Wajib:**
+   - Backup produksi harian (DB + lampiran privat + SHA-256 + retensi 14 hari): `deploy/backup-nusachain.sh` (`bash deploy/backup-nusachain.sh`).
    - Database harian: `mysqldump --single-transaction --routines --triggers`.
    - Lampiran persisten: `storage/app/private/bukti_harga`, `storage/app/private/bukti_tindak_lanjut`, `storage/app/private/ews_dokumen`.
    - Verifikasi pada instance MySQL 8.4 lokal khusus pengujian dengan akun `nc_test` yang dibatasi ke skema `nctest%`. Pasok `MYSQL_PASSWORD` dan `DB_PASSWORD` melalui lingkungan uji. Jangan tetapkan `DB_DATABASE`, `DB_URL`, `MYSQL_DATABASE` atau `MYSQL_RESTORE_DATABASE`. Setiap skrip membuat nama acak dan hanya membersihkan skema yang berhasil dibuatnya. Uji ini menggunakan data sintetis. Verifikasi backup operasional tetap dilakukan tersendiri.
@@ -35,13 +37,13 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
 5. Monitoring & health check:
    - `GET /api/health` → `200` (`status: ok`, `database: connected`) atau `503` bila database terputus.
    - Audit keamanan tercatat di tabel `audit_logs` (khusus Admin melalui `GET /api/audit-logs`, tanpa password/token/PII mentah).
-6. Konfigurasi web server: gunakan `deploy/nginx-nusachain.conf` dengan HTTPS (Certbot / Let's Encrypt).
+6. Konfigurasi web server: gunakan `deploy/nginx-nusachain.conf` dengan HTTPS (Certbot / Let's Encrypt). Config tersebut meneruskan `HTTPS on` dan `HTTP_X_FORWARDED_PROTO https` ke PHP-FPM (dipasangkan dengan `TRUSTED_PROXIES=127.0.0.1`), menonaktifkan `access_log` pada path legacy `/api/v1/aduan/track/`, mematikan `server_tokens`, dan menambahkan header keamanan termasuk `Permissions-Policy`.
 
 ---
 
 ## 2. Frontend Command Center (`frontend-pabw`)
 
-1. Atur environment variable (perhatikan nama variabel **`VITE_API_URL`**):
+1. Salin `deploy/frontend.env.production.example` menjadi `frontend-pabw/.env.production`, lalu atur environment variable (perhatikan nama variabel **`VITE_API_URL`**):
    ```env
    VITE_API_URL=https://nusachain.sikc.my.id/api
    ```
@@ -75,7 +77,7 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
 3. **Release Signing Android (tanpa fallback debug):**
    - Fallback `signingConfigs.getByName("debug")` pada `buildTypes.release` **telah dihapus** di `mobile-dppb/android/app/build.gradle.kts`.
    - Build `assembleRelease` / `bundleRelease` tanpa `mobile-dppb/android/key.properties` lengkap (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) akan **gagal eksplisit** dengan `GradleException` tanpa membocorkan secret.
-   - Siapkan keystore di luar repository, lalu buat `mobile-dppb/android/key.properties` (di-ignore Git):
+   - Siapkan keystore di luar repository, lalu salin `mobile-dppb/android/key.properties.example` menjadi `mobile-dppb/android/key.properties` (sudah di-ignore Git bersama `*.jks`, `*.keystore`, `*.p12`, `*.pem`):
      ```properties
      storePassword=ISI_PASSWORD_AMAN
      keyPassword=ISI_PASSWORD_AMAN
@@ -91,6 +93,7 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
    flutter build apk --release --dart-define=API_BASE_URL=https://nusachain.sikc.my.id/api/v1
    flutter build appbundle --release --dart-define=API_BASE_URL=https://nusachain.sikc.my.id/api/v1
    ```
+   - Untuk pengujian perangkat Android fisik, ikuti checklist manual di `deploy/mobile-physical-device-checklist.md`.
 5. **Uji lintas aplikasi**. Jalankan Laravel dengan database sintetis yang sudah di-seed dan React preview yang mengarah ke API tersebut. Dari direktori `mobile-dppb`, jalankan tes host terlebih dahulu. Tes kedua memerlukan emulator Android. Gunakan port sesuai server lokal.
    ```bash
    flutter test --dart-define=TEST_API_URL=http://127.0.0.1:8011/api/v1 --dart-define=TEST_WEB_URL=http://127.0.0.1:4173 test/live_delivery_test.dart
@@ -119,7 +122,8 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
 ## 6. Checklist Sebelum Go-Live Produksi
 - [x] `composer audit` bersih (`0` advisories) dan `npm audit --audit-level=high` bersih (`0` vulnerabilities).
 - [x] Fallback debug signing Android dihapus; `LoginPage` demo quick-fill dibatasi `import.meta.env.DEV`.
-- [ ] Jalankan `scripts/verify_mysql_upgrade_and_restore.sh` dan `scripts/verify_parallel_concurrency.php` pada **MySQL 8.4** (lokal tidak memiliki `mysqld`/`docker`).
-- [ ] Terima lisensi Android SDK (`flutter doctor --android-licenses`), siapkan `key.properties` resmi, bangun serta verifikasi sertifikat APK/AAB, dan uji pada perangkat/emulator fisik.
-- [ ] Pastikan seluruh job `.github/workflows/ci.yml` hijau pada GitHub Actions remote setelah pemilik proyek menyetujui push.
-- [ ] Pastikan `APP_DEBUG=false`, `APP_ENV=production`, HTTPS aktif, dan tidak ada akun demo di DB produksi.
+- [x] Verifikasi MySQL 8.4 upgrade/restore/concurrency & GitHub Actions CI (`51721399259`, `4/4 PASSED`).
+- [x] `deploy/backup-nusachain.sh`, `deploy/frontend.env.production.example`, `deploy/mobile-physical-device-checklist.md`, `mobile-dppb/android/key.properties.example`, `TRUSTED_PROXIES`, dan redaksi log Nginx tersedia.
+- [ ] Terima lisensi Android SDK (`flutter doctor --android-licenses`), siapkan keystore & `key.properties` resmi, bangun serta verifikasi sertifikat APK/AAB (`apksigner verify`), dan jalankan checklist perangkat Android fisik (`deploy/mobile-physical-device-checklist.md`).
+- [ ] Pastikan seluruh job `.github/workflows/ci.yml` tetap hijau setelah perubahan terbaru di-push.
+- [ ] Konfigurasi VPS target: `APP_DEBUG=false`, `APP_ENV=production`, HTTPS, `TRUSTED_PROXIES`, cron `deploy/backup-nusachain.sh`, dan tidak ada akun demo di DB produksi.

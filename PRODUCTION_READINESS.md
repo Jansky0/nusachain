@@ -1,6 +1,29 @@
 # NusaChain — hasil verifikasi rilis
 
-**Staging internal dengan data sintetis dapat dilanjutkan. Produksi masih NO-GO.** Perubahan dimulai dari `a052fc5` pada `audit/production-hardening`. Tidak ada push, merge atau deployment. Bagian ini menggantikan keputusan sebelumnya. Perintah uji tersedia di `DEPLOYMENT.md`.
+**Staging internal dengan data sintetis dapat dilanjutkan (`GO`). Merge ke `main` dapat dilanjutkan setelah CI commit terbaru hijau (`GO bersyarat`). Produksi masih `NO-GO`** sampai signing rilis Android resmi, uji perangkat Android fisik, dan konfigurasi server target diverifikasi. Perubahan putaran ini dilanjutkan dari `ac676ce` pada `audit/production-hardening` (tanpa merge baru, tanpa deployment live, tanpa membuat keystore resmi). Perintah operasional tersedia di `DEPLOYMENT.md`.
+
+## Verifikasi GitHub Actions CI (`51721399259` pada `ac676ce`)
+
+Seluruh **4/4 job** lulus pada [run `51721399259`](https://github.com/Jansky0/nusachain/actions/runs/51721399259):
+- `Backend (Laravel + Composer Audit + SQLite)` — **PASSED** (`22s`)
+- `Backend (MySQL 8.4 Upgrade, Restore & Concurrency)` — **PASSED** (`54s`)
+- `Frontend (Lint, Audit, Build & Playwright E2E)` — **PASSED** (`2m15s`)
+- `Mobile (Flutter Analyze, Test & Debug APK Test Build)` — **PASSED** (`6m7s`)
+
+*(Catatan anotasi CI: `actions/setup-java@v4` sudah dinaikkan ke `@v5` pada putaran ini.)*
+
+## Penguatan Production Environment & Android Release (setelah `ac676ce`)
+
+| Area | Status | Perubahan / Bukti |
+| :--- | :---: | :--- |
+| Reverse-proxy HTTPS & CORS | Lulus | `$middleware->trustProxies(at: env('TRUSTED_PROXIES', '127.0.0.1'))` di `backend-pabw/bootstrap/app.php`. Uji regresi baru `test_health_and_cors_allow_submission_proof_header_and_proxy_https_scheme` di `SecurityAndDomainTest.php` lulus (`php artisan test`: **32/32 passed, 329 assertions, 1476ms**). |
+| Konfigurasi Nginx produksi | Lulus | `deploy/nginx-nusachain.conf` diperbarui: `server_tokens off`, `Permissions-Policy`, `access_log off` khusus `/api/v1/aduan/track/`, `fastcgi_param HTTPS on` & `HTTP_X_FORWARDED_PROTO https`, serta blokir path `/(storage\|vendor\|\.env)`. |
+| Template env & arsitektur queue | Lulus | `deploy/backend.env.production.example` diselaraskan ke `QUEUE_CONNECTION=sync` (tanpa worker/scheduler wajib saat ini), ditambah `TRUSTED_PROXIES`, `APP_TIMEZONE=Asia/Jakarta`, `LOG_DAILY_DAYS=30`, `DB_CHARSET=utf8mb4`. Ditambah `deploy/frontend.env.production.example`. |
+| Backup & Disaster Recovery | Lulus sintaks | `deploy/backup-nusachain.sh` (`mysqldump --single-transaction --routines --triggers`, arsip `storage/app/private`, checksum `SHA256SUMS`, `chmod 600`, retensi 14 hari). Verifikasi `bash -n` lulus. *(Eksekusi di VPS produksi tetap harus diuji oleh tim operasi.)* |
+| Perlindungan secret keystore | Lulus | `mobile-dppb/.gitignore` kini meng-ignore eksplisit `/android/key.properties`, `*.jks`, `*.keystore`, `*.p12`, `*.pem`. Ditambah template aman `mobile-dppb/android/key.properties.example`. |
+| Release signing guard Android | Lulus penolakan / Rilis **TERBLOKIR** | `mobile-dppb/android/key.properties` tidak ada dan `build.gradle.kts` tidak memiliki fallback debug. Bukti dry-run sebelumnya (`release-check.log`, `BUILD FAILED in 19s`): `Build release diblokir: fallback signing debug telah dinonaktifkan. android/key.properties tidak ditemukan.` Percobaan ulang `--dry-run --offline` lokal terhenti oleh daemon Gradle di OpenJDK 25. `flutter doctor` masih mencatat lisensi Android SDK belum diterima dan 2 biner `adb`. |
+| Perangkat Android fisik | **BELUM DIUJI** | `adb devices -l` menampilkan `0` perangkat fisik terhubung. Checklist QA manual disediakan di `deploy/mobile-physical-device-checklist.md`. |
+| CI deprecation | Lulus | `.github/workflows/ci.yml` menaikkan `actions/setup-java@v4` → `@v5` (tanpa melemahkan pengujian). |
 
 ## Commit lokal
 
@@ -29,8 +52,8 @@
 | Android 15, API 35, x86_64 | Lulus debug | Tes integrasi dengan foto dan respons hilang lulus di emulator. APK debug aplikasi biasa dibangun, tanda tangan debug diverifikasi dan aplikasi dijalankan dari awal. |
 | Android → Laravel → React → Android | Lulus lokal | Formulir Android diisi tanpa lampiran dengan API lokal terputus. Aplikasi dihentikan paksa, dibuka lagi dan diperbarui tanpa menghapus data. Satu laporan tetap di antrean. Setelah API tersambung dan pengguna menekan Sinkronkan, tiket #NC-0029 muncul. Petugas menjalankan pemeriksaan, verifikasi dan penyelesaian di React. Tombol Perbarui Status di Android menampilkan Selesai. |
 | Pemeriksaan signing | Lulus untuk penolakan konfigurasi | `./gradlew :app:assembleRelease --dry-run --offline` berhenti dengan pesan bahwa android/key.properties belum tersedia. APK debug memakai signing v2. |
-| GitHub Actions | Belum diuji di server | Workflow memuat verifikasi SQLite, MySQL 8.4, Playwright dan Flutter. Perlu hasil remote setelah pemilik mengizinkan push. |
-| Rilis resmi | Terblokir | Belum ada konfigurasi signing resmi. Belum ada bukti APK/AAB bertanda tangan resmi atau uji perangkat fisik. |
+| GitHub Actions | Lulus (`51721399259`) | Seluruh 4/4 job hijau pada `ac676ce` (SQLite 22s, MySQL 8.4 54s, Frontend+Playwright 2m15s, Mobile+Debug APK 6m7s). Run ulang untuk commit terbaru dipantau setelah push. |
+| Rilis resmi | Terblokir | Belum ada konfigurasi signing resmi (`android/key.properties` & keystore di luar repo), lisensi Android SDK lokal belum diterima, dan belum ada bukti APK/AAB bertanda tangan resmi atau uji perangkat fisik. |
 
 ## Batas pengujian
 
@@ -42,12 +65,12 @@
 
 ## Keputusan per komponen
 
-| Komponen | Staging internal | Produksi | Bukti yang masih diperlukan |
-|---|---|---|---|
-| Laravel | GO | NO-GO | Validasi konfigurasi target, pemulihan backup staging dan CI remote |
-| React | GO | NO-GO | Uji HTTPS di lingkungan target dengan API staging dan verifikasi CI |
-| Flutter | GO untuk pengujian | NO-GO | APK dan AAB resmi, pengujian perangkat terbatas, kamera dan jaringan fisik |
-| Sistem | GO dengan data sintetis | NO-GO | Seluruh pemeriksaan rilis di atas dan persetujuan pemilik |
+| Komponen | Staging | Merge ke `main` | Produksi | Bukti yang masih diperlukan |
+|---|---|---|---|---|
+| Laravel | **GO** | **GO** (setelah CI hijau) | **NO-GO** | Konfigurasi `.env` produksi di VPS, uji `deploy/backup-nusachain.sh` + restore di target, dan monitoring `/api/health` |
+| React | **GO** | **GO** (setelah CI hijau) | **NO-GO** | Uji HTTPS live di domain target (`VITE_API_URL`) setelah backend produksi siap |
+| Flutter | **GO** (uji internal) | **GO** (setelah CI hijau) | **NO-GO** | Lisensi Android SDK + keystore & `key.properties` resmi, build & verifikasi signature APK/AAB (`apksigner verify`), dan checklist perangkat Android fisik (`deploy/mobile-physical-device-checklist.md`) |
+| Sistem Keseluruhan | **GO** | **GO** (setelah CI hijau) | **NO-GO** | Seluruh prasyarat pemilik & lingkungan produksi di atas |
 
 ## Riwayat sebelum perbaikan
 
