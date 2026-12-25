@@ -9,6 +9,16 @@ import {
 } from "../utils/indonesiaRegions";
 
 const BASEMAPS = {
+  voyager: {
+    label: "Peta Standar (CARTO OSM)",
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    options: {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      subdomains: "abcd",
+      maxZoom: 18,
+      referrerPolicy: "strict-origin-when-cross-origin",
+    },
+  },
   osm: {
     label: "OSM Standar",
     url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -16,15 +26,7 @@ const BASEMAPS = {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 18,
-    },
-  },
-  voyager: {
-    label: "CARTO Voyager",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    options: {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 18,
+      referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
   satellite: {
@@ -34,6 +36,7 @@ const BASEMAPS = {
       attribution:
         "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
       maxZoom: 17,
+      referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
   dark: {
@@ -43,6 +46,7 @@ const BASEMAPS = {
       attribution: "&copy; OpenStreetMap &copy; CARTO",
       subdomains: "abcd",
       maxZoom: 18,
+      referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
 };
@@ -94,7 +98,7 @@ export default function MaritimeMap({
   });
 
   const [layerMode, setLayerMode] = useState("all");
-  const [basemap, setBasemap] = useState("osm");
+  const [basemap, setBasemap] = useState("voyager");
   const [tileError, setTileError] = useState(false);
 
   const selectedVessel = useMemo(() => {
@@ -120,7 +124,7 @@ export default function MaritimeMap({
     L.control.zoom({ position: "topleft" }).addTo(map);
     L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
 
-    const cfg = BASEMAPS.osm;
+    const cfg = BASEMAPS.voyager;
     tileLayerRef.current = L.tileLayer(cfg.url, cfg.options).addTo(map);
     tileLayerRef.current.on("tileerror", () => setTileError(true));
     tileLayerRef.current.on("tileload", () => setTileError(false));
@@ -156,7 +160,7 @@ export default function MaritimeMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const cfg = BASEMAPS[basemap] || BASEMAPS.osm;
+    const cfg = BASEMAPS[basemap] || BASEMAPS.voyager;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
