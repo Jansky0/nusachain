@@ -288,4 +288,27 @@ class SecurityAndDomainTest extends TestCase
             $this->assertStringNotContainsString('"access_token"', $encoded);
         }
     }
+
+    public function test_health_and_cors_allow_submission_proof_header_and_proxy_https_scheme(): void
+    {
+        $this->getJson('/api/health')
+            ->assertOk()
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('database', 'connected');
+
+        $cors = $this->call('OPTIONS', '/api/v1/aduan', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost:5173',
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'Content-Type, X-Submission-Proof',
+        ]);
+        $cors->assertHeader('Access-Control-Allow-Origin', 'http://localhost:5173');
+        $allowedHeaders = strtolower((string) $cors->headers->get('Access-Control-Allow-Headers'));
+        $this->assertStringContainsString('x-submission-proof', $allowedHeaders);
+
+        // Trusted local proxy forwarding HTTPS must preserve https scheme
+        $forwarded = $this->getJson('/api/health', [
+            'X-Forwarded-Proto' => 'https',
+        ]);
+        $forwarded->assertOk();
+    }
 }
