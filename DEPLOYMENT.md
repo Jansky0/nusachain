@@ -20,19 +20,17 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
    > **Catatan:** `DatabaseSeeder` demo **diblokir** otomatis di `APP_ENV=production`. Gunakan hanya `ProductionAdminSeeder` untuk membuat akun admin pertama dari environment variables.
 3. **Perilaku Harga Acuan & Privasi Tiket (terbaru sejak migrasi `2026_12_25_100001`):**
    - `ReferencePriceResolver` mencocokkan komoditas secara ketat berdasarkan `wilayah` + `nama_komoditas` + `satuan` + periode berlaku (`tanggal_berlaku_acuan` s.d. `tanggal_berakhir_acuan`). Nilai `het_acuan` dari klien **selalu diabaikan**. Bila tidak tersedia/ambigu, `het_acuan` disimpan `NULL` dengan status `Belum Tersedia` / `Ambigu` tanpa kesimpulan pelanggaran otomatis.
-   - `POST /api/v1/aduan` menerbitkan `tracking_token` acak (48 hex) **satu kali** (disimpan dalam bentuk hash SHA-256 pada kolom `tracking_token_hash`). Pemilik tiket memantau status lewat `GET /api/v1/aduan/track/{token}` yang mengembalikan `OwnerAduanResource`. Daftar publik `GET /api/v1/aduan` menggunakan `PublicAduanResource` (tanpa PII, `keterangan`, `id` internal, atau URL lampiran).
+   - Flutter membuat rahasia acak 32 byte per draf dan menyimpannya sebelum POST pertama. Kirim ulang isi laporan, ID, foto dan header `X-Submission-Proof` yang sama jika respons terputus. Backend memeriksa kecocokan isi dan hash token sebelum memulihkan akses. Tanpa bukti yang benar, respons duplikat hanya berisi data publik. Laporan lama yang sudah masuk tanpa bukti ini tidak bisa dipulihkan otomatis bila token pertama hilang.
+   - Pertahankan `APP_KEY` yang sama di seluruh replika. Rotasi kunci memengaruhi pemulihan respons yang hilang. Simpan token dan bukti secara privat. Gunakan HTTPS serta samarkan header, URL pelacakan dan log akses proxy. Daftar publik menggunakan `PublicAduanResource`. Pemilik membaca status melalui `GET /api/v1/aduan/track` dengan `Authorization: Bearer <tracking_token>`. Rute lama tetap tersedia selama transisi. Rilis backend sebelum memperbarui Flutter.
    - Idempotency menggunakan `payload_hash` kanonis (termasuk `foto_sha256` isi lampiran) dan penanganan race condition `QueryException` (`23000`/`23505`) baik pada `POST /api/v1/aduan` maupun `POST /api/logistik/{id}/terima-pasokan`.
 4. **Backup & Pemulihan Wajib:**
    - Database harian: `mysqldump --single-transaction --routines --triggers`.
    - Lampiran persisten: `storage/app/private/bukti_harga`, `storage/app/private/bukti_tindak_lanjut`, `storage/app/private/ews_dokumen`.
-   - **Verifikasi upgrade, backup, restore, dan concurrency paralel pada MySQL target** sebelum go-live:
+   - Verifikasi pada instance MySQL 8.4 lokal khusus pengujian dengan akun `nc_test` yang dibatasi ke skema `nctest%`. Pasok `MYSQL_PASSWORD` dan `DB_PASSWORD` melalui lingkungan uji. Jangan tetapkan `DB_DATABASE`, `DB_URL`, `MYSQL_DATABASE` atau `MYSQL_RESTORE_DATABASE`. Setiap skrip membuat nama acak dan hanya membersihkan skema yang berhasil dibuatnya. Uji ini menggunakan data sintetis. Verifikasi backup operasional tetap dilakukan tersendiri.
      ```bash
-     MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_DATABASE=nusachain_upgrade_test \
-       MYSQL_RESTORE_DATABASE=nusachain_restore_test MYSQL_USERNAME=root MYSQL_PASSWORD=... \
-       bash scripts/verify_mysql_upgrade_and_restore.sh
-
-     DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=nusachain_upgrade_test \
-       DB_USERNAME=root DB_PASSWORD=... php scripts/verify_parallel_concurrency.php
+     MYSQL_HOST=127.0.0.1 MYSQL_USERNAME=nc_test bash scripts/verify_mysql_upgrade_and_restore.sh
+     DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_USERNAME=nc_test php scripts/verify_parallel_concurrency.php
+     DB_CONNECTION=sqlite php scripts/verify_parallel_concurrency.php
      ```
 5. Monitoring & health check:
    - `GET /api/health` → `200` (`status: ok`, `database: connected`) atau `503` bila database terputus.
@@ -93,9 +91,10 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
    flutter build apk --release --dart-define=API_BASE_URL=https://nusachain.sikc.my.id/api/v1
    flutter build appbundle --release --dart-define=API_BASE_URL=https://nusachain.sikc.my.id/api/v1
    ```
-5. **Integrasi Perangkat/Emulator (opsional saat emulator siap):**
+5. **Uji lintas aplikasi**. Jalankan Laravel dengan database sintetis yang sudah di-seed dan React preview yang mengarah ke API tersebut. Dari direktori `mobile-dppb`, jalankan tes host terlebih dahulu. Tes kedua memerlukan emulator Android. Gunakan port sesuai server lokal.
    ```bash
-   flutter test integration_test/app_test.dart --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+   flutter test --dart-define=TEST_API_URL=http://127.0.0.1:8011/api/v1 --dart-define=TEST_WEB_URL=http://127.0.0.1:4173 test/live_delivery_test.dart
+   flutter test --dart-define=TEST_API_URL=http://10.0.2.2:8011/api/v1 integration_test/app_test.dart
    ```
 
 ---
