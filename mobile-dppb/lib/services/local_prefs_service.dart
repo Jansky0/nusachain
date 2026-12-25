@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LocalPrefsService {
@@ -6,14 +7,14 @@ class LocalPrefsService {
   static const String _keyNamaPelapor = 'nama_pelapor';
   static const String _keyNoTelepon = 'no_telepon_pelapor';
   static const String _keyOnboardingSelesai = 'onboarding_selesai';
+  static const String _keyLastSyncedAt = 'last_synced_at';
+  static const String _keyOfflineQueue = 'offline_aduan_queue';
 
   static Future<void> simpanBaseUrl(String url) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyBaseUrl, url.trim());
-    } catch (_) {
-      // Ignore plugin errors in unsupported/test environments.
-    }
+    } catch (_) {}
   }
 
   static Future<String?> ambilBaseUrl() async {
@@ -30,9 +31,7 @@ class LocalPrefsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyKawasan, kawasan.trim());
-    } catch (_) {
-      // Ignore plugin errors in unsupported/test environments.
-    }
+    } catch (_) {}
   }
 
   static Future<String?> ambilKawasan() async {
@@ -49,9 +48,7 @@ class LocalPrefsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyNamaPelapor, nama.trim());
-    } catch (_) {
-      // Ignore plugin errors in unsupported/test environments.
-    }
+    } catch (_) {}
   }
 
   static Future<String?> ambilNamaPelapor() async {
@@ -68,9 +65,7 @@ class LocalPrefsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyNoTelepon, telp.trim());
-    } catch (_) {
-      // Ignore plugin errors in unsupported/test environments.
-    }
+    } catch (_) {}
   }
 
   static Future<String?> ambilNoTelepon() async {
@@ -87,9 +82,7 @@ class LocalPrefsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_keyOnboardingSelesai, value);
-    } catch (_) {
-      // Ignore plugin errors in unsupported/test environments.
-    }
+    } catch (_) {}
   }
 
   static Future<bool> sudahOnboarding() async {
@@ -101,6 +94,89 @@ class LocalPrefsService {
     }
   }
 
+  // --- Offline-first cache ---
+  static Future<void> simpanCache(String key, String rawJson) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('cache_$key', rawJson);
+    } catch (_) {}
+  }
+
+  static Future<String?> ambilCache(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.getString('cache_$key');
+      return (value == null || value.isEmpty) ? null : value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> simpanLastSyncedAt(DateTime dt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyLastSyncedAt, dt.toIso8601String());
+    } catch (_) {}
+  }
+
+  static Future<DateTime?> ambilLastSyncedAt() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyLastSyncedAt);
+      return raw == null ? null : DateTime.tryParse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> simpanLastSyncedSource(String source, DateTime dt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_synced_$source', dt.toIso8601String());
+    } catch (_) {}
+  }
+
+  static Future<DateTime?> ambilLastSyncedSource(String source) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('last_synced_$source');
+      return raw == null ? null : DateTime.tryParse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- Persistent offline complaint queue ---
+  static Future<void> simpanAntreanAduan(List<Map<String, dynamic>> items) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyOfflineQueue, jsonEncode(items));
+    } catch (_) {}
+  }
+
+  static Future<List<Map<String, dynamic>>> ambilAntreanAduan() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyOfflineQueue);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> hapusAntreanAduanLama() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyOfflineQueue);
+    } catch (_) {}
+  }
+
   static Future<void> hapusPreferensi() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -109,8 +185,8 @@ class LocalPrefsService {
       await prefs.remove(_keyNamaPelapor);
       await prefs.remove(_keyNoTelepon);
       await prefs.remove(_keyOnboardingSelesai);
-    } catch (_) {
-      // Ignore plugin errors in unsupported/test environments.
-    }
+      await prefs.remove(_keyLastSyncedAt);
+      await prefs.remove(_keyOfflineQueue);
+    } catch (_) {}
   }
 }

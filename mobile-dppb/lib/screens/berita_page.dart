@@ -191,19 +191,21 @@ class _BeritaPageState extends State<BeritaPage> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Pelapor ${aduan.namaPelapor} (${aduan.wilayah}) · ${formatRupiah(aduan.hargaDilaporkan)} vs HET ${formatRupiah(aduan.hetAcuan)}',
+                                aduan.hetAcuan != null
+                                    ? 'Wilayah ${aduan.wilayah} · ${formatRupiah(aduan.hargaDilaporkan)} vs ${aduan.jenisHargaAcuan ?? 'HET'} ${formatRupiah(aduan.hetAcuan!)}'
+                                    : 'Wilayah ${aduan.wilayah} · ${formatRupiah(aduan.hargaDilaporkan)} (Harga acuan belum tersedia)',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.textSecondary,
                                 ),
                               ),
-                              if (aduan.keterangan != null &&
-                                  aduan.keterangan!.isNotEmpty) ...[
+                              if ((aduan.ringkasanPublik ?? aduan.keterangan) != null &&
+                                  (aduan.ringkasanPublik ?? aduan.keterangan)!.isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 const DashedDivider(),
                                 const SizedBox(height: 8),
                                 Text(
-                                  aduan.keterangan!,
+                                  aduan.ringkasanPublik ?? aduan.keterangan!,
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     color: AppTheme.textPrimary,
@@ -416,11 +418,7 @@ class _FeaturedNewsCard extends StatelessWidget {
           Container(
             width: double.infinity,
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppTheme.primaryDark, AppTheme.primaryLight],
-              ),
+              color: Color(0xFF0F4C81),
             ),
             clipBehavior: Clip.antiAlias,
             child: Stack(

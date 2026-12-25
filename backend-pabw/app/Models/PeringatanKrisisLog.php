@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\URL;
 
 class PeringatanKrisisLog extends Model
 {
@@ -53,6 +54,11 @@ class PeringatanKrisisLog extends Model
             return null;
         }
 
-        return url("/api/ews/{$this->id}/dokumen");
+        $params = ['id' => $this->id];
+        if (auth()->check()) {
+            $params['uid'] = auth()->id();
+        }
+
+        return URL::temporarySignedRoute('api.ews.dokumen', now()->addMinutes(30), $params);
     }
 }

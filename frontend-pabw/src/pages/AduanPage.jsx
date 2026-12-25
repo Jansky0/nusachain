@@ -85,15 +85,19 @@ export default function AduanPage() {
   const menungguCount = tabCount("Menunggu Verifikasi");
   const selesaiCount =
     tabCount("Terverifikasi") + tabCount("Ditindaklanjuti");
+  const avgSelisihRows = aduans.filter((a) => a.het_acuan != null);
   const avgSelisih =
-    aduans.length > 0
+    avgSelisihRows.length > 0
       ? Math.round(
-          aduans.reduce(
+          avgSelisihRows.reduce(
             (sum, a) =>
               sum +
-              Math.max(0, Number(a.harga_dilaporkan || 0) - Number(a.het_acuan || 0)),
+              Math.max(
+                0,
+                Number(a.harga_dilaporkan || 0) - Number(a.het_acuan || 0),
+              ),
             0,
-          ) / aduans.length,
+          ) / avgSelisihRows.length,
         )
       : 0;
 
@@ -194,8 +198,8 @@ export default function AduanPage() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+            <div className="relative flex-1 min-w-0 sm:w-64">
               <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -208,7 +212,7 @@ export default function AduanPage() {
             <select
               value={kawasan}
               onChange={(e) => setKawasan(e.target.value)}
-              className="nc-select px-2.5 py-1.5 text-xs"
+              className="nc-select w-full sm:w-auto max-w-full px-2.5 py-1.5 text-xs"
             >
               {KAWASAN_OPTIONS.map((opt) => (
                 <option key={opt.value || "all"} value={opt.value}>
@@ -253,8 +257,11 @@ export default function AduanPage() {
                 </tr>
               ) : (
                 visibleAduans.map((row) => {
-                  const diff =
-                    Number(row.harga_dilaporkan) - Number(row.het_acuan);
+                  const hasAcuan = row.het_acuan != null;
+                  const diff = hasAcuan
+                    ? Number(row.harga_dilaporkan) - Number(row.het_acuan)
+                    : null;
+                  const jenisLabel = row.jenis_harga_acuan || "HET";
                   return (
                     <tr
                       key={row.id}
@@ -282,8 +289,11 @@ export default function AduanPage() {
                           {formatRupiah(row.harga_dilaporkan)}
                         </div>
                         <div className="text-xs text-slate-500">
-                          HET {formatRupiah(row.het_acuan)}
-                          {diff > 0 ? ` (+${formatRupiah(diff)})` : ""}
+                          {hasAcuan
+                            ? `${jenisLabel} ${formatRupiah(row.het_acuan)}${
+                                diff > 0 ? ` (+${formatRupiah(diff)})` : ""
+                              }`
+                            : "Harga acuan belum tersedia"}
                         </div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs">

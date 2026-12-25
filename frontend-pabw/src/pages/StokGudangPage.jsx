@@ -18,6 +18,7 @@ const STATUS_TABS = [
 export default function StokGudangPage() {
   const { user, canManageLogistik } = useAuth();
   const [items, setItems] = useState([]);
+  const [receipts, setReceipts] = useState([]);
   const [search, setSearch] = useState("");
   const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
   const [status, setStatus] = useState("");
@@ -44,9 +45,13 @@ export default function StokGudangPage() {
         if (search.trim()) params.set("search", search.trim());
         if (kawasan) params.set("kawasan", kawasan);
         const query = params.toString() ? `?${params.toString()}` : "";
-        const data = await apiRequest(`/komoditas${query}`);
+        const [data, recData] = await Promise.all([
+          apiRequest(`/komoditas${query}`),
+          apiRequest(`/penerimaan-pasokan${kawasan ? `?kawasan=${encodeURIComponent(kawasan)}` : ""}`),
+        ]);
         if (!active) return;
         setItems(Array.isArray(data) ? data : []);
+        setReceipts(Array.isArray(recData) ? recData : []);
         setError("");
       } catch (err) {
         if (!active) return;
@@ -348,7 +353,7 @@ export default function StokGudangPage() {
                         {item.updater?.name || "Sistem"}
                       </div>
                       <div className="tabular-nums text-[11px]">
-                        {formatDate(item.updated_at)}
+                        {formatDate(item.updated_at)} · {item.sumber_data || "Manual Petugas"}
                       </div>
                     </td>
                     {canManageLogistik && (
@@ -362,6 +367,62 @@ export default function StokGudangPage() {
                         </button>
                       </td>
                     )}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="nc-card overflow-hidden">
+        <div className="nc-card-header px-5 py-3.5 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Riwayat Penerimaan Pasokan
+          </h2>
+          <span className="text-xs text-slate-500 tabular-nums">
+            {receipts.length} catatan
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50/80 text-[11px] font-medium text-slate-500 border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-2.5">Referensi</th>
+                <th className="px-4 py-2.5">Kapal</th>
+                <th className="px-4 py-2.5">Komoditas &amp; wilayah</th>
+                <th className="px-4 py-2.5">Jumlah</th>
+                <th className="px-4 py-2.5">Penerima &amp; waktu</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {receipts.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                    Belum ada penerimaan pasokan terkonfirmasi.
+                  </td>
+                </tr>
+              ) : (
+                receipts.slice(0, 10).map((rec) => (
+                  <tr key={rec.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5 font-medium text-slate-700 whitespace-nowrap tabular-nums">
+                      {rec.nomor_referensi}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-800 whitespace-nowrap">
+                      {rec.kapal?.nama_kapal || "-"}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="font-medium text-slate-900">
+                        {rec.komoditas?.nama_komoditas || "-"}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{rec.wilayah}</div>
+                    </td>
+                    <td className="px-4 py-2.5 font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                      +{rec.jumlah_ton} ton
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">
+                      {rec.penerima?.name || "Sistem"} · {formatDate(rec.diterima_at)}
+                    </td>
                   </tr>
                 ))
               )}

@@ -5,6 +5,7 @@ namespace Modules\Komoditas\Models;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class KomoditasHarga extends Model
 {
@@ -18,8 +19,14 @@ class KomoditasHarga extends Model
         'wilayah',
         'nama_gudang',
         'het_resmi',
+        'jenis_harga_acuan',
         'zona_het',
         'nomor_sk_bapanas',
+        'sumber_harga',
+        'tanggal_berlaku_acuan',
+        'tanggal_berakhir_acuan',
+        'versi_acuan',
+        'sumber_data',
         'harga_pasar',
         'stok_ton',
         'kapasitas_gudang_ton',
@@ -32,6 +39,8 @@ class KomoditasHarga extends Model
     protected $casts = [
         'het_resmi' => 'integer',
         'harga_pasar' => 'integer',
+        'tanggal_berlaku_acuan' => 'date',
+        'tanggal_berakhir_acuan' => 'date',
         'stok_ton' => 'float',
         'kapasitas_gudang_ton' => 'float',
         'konsumsi_harian_ton' => 'float',
@@ -57,6 +66,12 @@ class KomoditasHarga extends Model
         'Zona 3',
     ];
 
+    public const JENIS_HARGA_ACUAN_LIST = [
+        'HET',
+        'HAP',
+        'Harga Acuan Lainnya',
+    ];
+
     public const STATUS_LIST = [
         'Aman',
         'Waspada',
@@ -66,6 +81,13 @@ class KomoditasHarga extends Model
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function histories(): HasMany
+    {
+        return $this->hasMany(KomoditasHargaHistory::class, 'komoditas_harga_id')
+            ->orderBy('recorded_at')
+            ->orderBy('id');
     }
 
     public function getSelisihHetAttribute(): int

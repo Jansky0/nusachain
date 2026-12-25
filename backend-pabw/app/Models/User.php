@@ -101,6 +101,31 @@ class User extends Authenticatable
         return false;
     }
 
+    public function isRegionalScoped(): bool
+    {
+        if ($this->isAdmin()) {
+            return false;
+        }
+
+        $wilayah = trim((string) ($this->wilayah_kerja ?? ''));
+
+        return $wilayah !== '' && $wilayah !== 'Nasional (Pusat)';
+    }
+
+    public function scopedKawasan(): ?string
+    {
+        return $this->isRegionalScoped() ? trim((string) $this->wilayah_kerja) : null;
+    }
+
+    public function canAccessKawasan(?string $kawasan): bool
+    {
+        if (! $this->isRegionalScoped()) {
+            return true;
+        }
+
+        return $kawasan === null || trim($kawasan) === $this->scopedKawasan();
+    }
+
     public function aduanHargas(): HasMany
     {
         return $this->hasMany(AduanHarga::class, 'user_id');

@@ -5,6 +5,7 @@ namespace Modules\UserManagement\Http\Controllers;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,12 +63,18 @@ class UserManagementController extends Controller
 
         $user = User::create($data);
 
+        AuditLogger::log($request, 'user.created', 'User', $user->id, $user->scopedKawasan(), [
+            'role' => $user->role->value,
+            'wilayah_kerja' => $user->wilayah_kerja,
+        ]);
+
         return response()->json($user->toApiArray(), 201);
     }
 
     public function update(UpdateUserRequest $request, int|string $id): JsonResponse
     {
         $user = $this->findUser($id);
+        $wasActive = (bool) $user->is_active;
         $attributes = $request->validated();
 
         if (blank($attributes['password'] ?? null)) {
@@ -77,8 +84,20 @@ class UserManagementController extends Controller
         }
 
         $user->update($attributes);
+        $fresh = $user->fresh();
 
-        return response()->json($user->fresh()->toApiArray());
+        $revokedTokens = 0;
+        if ($wasActive && ! $fresh->is_active) {
+            $revokedTokens = $fresh->tokens()->delete();
+        }
+
+        AuditLogger::log($request, 'user.updated', 'User', $fresh->id, $fresh->scopedKawasan(), [
+            'is_active' => $fresh->is_active,
+            'role' => $fresh->role->value,
+            'revoked_tokens' => $revokedTokens,
+        ]);
+
+        return response()->json($fresh->toApiArray());
     }
 
     public function destroy(Request $request, int|string $id): JsonResponse
@@ -91,7 +110,12 @@ class UserManagementController extends Controller
             ], 422);
         }
 
+        $targetUser->tokens()->delete();
+        $targetId = $targetUser->id;
+        $targetKawasan = $targetUser->scopedKawasan();
         $targetUser->delete();
+
+        AuditLogger::log($request, 'user.deleted', 'User', $targetId, $targetKawasan);
 
         return response()->json([
             'message' => 'Akun petugas berhasil dihapus.',

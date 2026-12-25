@@ -12,7 +12,6 @@ class LaporPage extends StatefulWidget {
   final String selectedRegion;
   final String? prefillKomoditas;
   final String? prefillWilayah;
-  final int? prefillHet;
   final int prefillTick;
   final VoidCallback onGoHome;
 
@@ -22,7 +21,6 @@ class LaporPage extends StatefulWidget {
     this.selectedRegion = 'Semua Wilayah',
     this.prefillKomoditas,
     this.prefillWilayah,
-    this.prefillHet,
     this.prefillTick = 0,
     required this.onGoHome,
   });
@@ -33,12 +31,11 @@ class LaporPage extends StatefulWidget {
 
 class _LaporPageState extends State<LaporPage> {
   final _formKey = GlobalKey<FormState>();
-  final _namaController = TextEditingController(text: 'Rendi');
+  final _namaController = TextEditingController();
   final _teleponController = TextEditingController();
-  final _wilayahController = TextEditingController(text: 'Kalabahi (Alor)');
+  final _wilayahController = TextEditingController();
   final _pasarController = TextEditingController();
   final _hargaController = TextEditingController();
-  final _hetController = TextEditingController(text: '12500');
   final _keteranganController = TextEditingController();
 
   final _picker = ImagePicker();
@@ -47,11 +44,11 @@ class _LaporPageState extends State<LaporPage> {
   String? _fotoNama;
   bool _submitting = false;
 
-  static const Map<String, ({int het, IconData icon})> _komoditasCatalog = {
-    'Beras Medium': (het: 12500, icon: Icons.rice_bowl_outlined),
-    'Minyak Goreng Kita': (het: 15700, icon: Icons.water_drop_outlined),
-    'Gula Pasir Curah': (het: 17500, icon: Icons.grain_outlined),
-    'LPG 3 Kg': (het: 20000, icon: Icons.local_fire_department_outlined),
+  static const Map<String, ({String unit, IconData icon})> _komoditasCatalog = {
+    'Beras Medium': (unit: 'kg', icon: Icons.rice_bowl_outlined),
+    'Minyak Goreng Kita': (unit: 'liter', icon: Icons.water_drop_outlined),
+    'Gula Pasir Curah': (unit: 'kg', icon: Icons.grain_outlined),
+    'LPG 3 Kg': (unit: 'tabung', icon: Icons.local_fire_department_outlined),
   };
 
   static const List<String> _conditionTags = [
@@ -61,15 +58,22 @@ class _LaporPageState extends State<LaporPage> {
     'Nota Tersedia',
   ];
 
-  static const Map<String, String> _defaultCityByKawasan = {
-    'Kawasan Barat': 'Ranai (Natuna)',
-    'Kawasan Tengah': 'Kalabahi (Alor)',
-    'Kawasan Timur': 'Saumlaki (Kep. Tanimbar)',
-  };
+  String _unitFor(String commodity) {
+    final region = _wilayahController.text.trim().toLowerCase();
+    final units = widget.api.komoditas
+        .where((k) => k.namaKomoditas == commodity && k.wilayah.trim().toLowerCase() == region)
+        .map((k) => k.satuan)
+        .toSet();
+    return units.length == 1 ? units.single : _komoditasCatalog[commodity]!.unit;
+  }
 
   @override
   void initState() {
     super.initState();
+    if (_komoditasCatalog.containsKey(widget.prefillKomoditas)) {
+      _selectedKomoditas = widget.prefillKomoditas!;
+    }
+    _wilayahController.text = widget.prefillWilayah ?? '';
     _loadSavedProfile();
   }
 
@@ -96,13 +100,9 @@ class _LaporPageState extends State<LaporPage> {
       if (widget.prefillWilayah != null && widget.prefillWilayah!.isNotEmpty) {
         _wilayahController.text = widget.prefillWilayah!;
       }
-      if (widget.prefillHet != null && widget.prefillHet! > 0) {
-        _hetController.text = widget.prefillHet.toString();
-      }
     } else if (widget.selectedRegion != oldWidget.selectedRegion &&
         widget.selectedRegion != 'Semua Wilayah') {
-      _wilayahController.text =
-          _defaultCityByKawasan[widget.selectedRegion] ?? widget.selectedRegion;
+      _wilayahController.clear();
     }
   }
 
@@ -113,7 +113,6 @@ class _LaporPageState extends State<LaporPage> {
     _wilayahController.dispose();
     _pasarController.dispose();
     _hargaController.dispose();
-    _hetController.dispose();
     _keteranganController.dispose();
     super.dispose();
   }
@@ -166,7 +165,6 @@ class _LaporPageState extends State<LaporPage> {
     final komoditas = _selectedKomoditas;
     final pasar = _pasarController.text.trim();
     final harga = int.parse(_hargaController.text.trim());
-    final het = int.parse(_hetController.text.trim());
 
     final namaPelapor = _namaController.text.trim();
     final noTelepon = _teleponController.text.trim();
@@ -176,14 +174,14 @@ class _LaporPageState extends State<LaporPage> {
     }
 
     setState(() => _submitting = true);
-    final sentToServer = await widget.api.submitAduan(
+    final result = await widget.api.submitAduan(
       namaPelapor: namaPelapor,
       noTeleponPelapor: noTelepon.isEmpty ? null : noTelepon,
       wilayah: _wilayahController.text.trim(),
       lokasiPasar: pasar,
       namaKomoditas: komoditas,
       hargaDilaporkan: harga,
-      hetAcuan: het,
+      satuan: _unitFor(komoditas),
       kawasan: widget.selectedRegion == 'Semua Wilayah' ? null : widget.selectedRegion,
       keterangan: _keteranganController.text.trim().isEmpty
           ? null
@@ -195,6 +193,19 @@ class _LaporPageState extends State<LaporPage> {
     if (!mounted) return;
     setState(() {
       _submitting = false;
+    });
+
+    if (result.outcome == 'storage_failed') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.danger,
+          content: Text('Gagal menyimpan laporan di perangkat: ${result.message}'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
       _fotoBytes = null;
       _fotoNama = null;
     });
@@ -203,13 +214,15 @@ class _LaporPageState extends State<LaporPage> {
     _hargaController.clear();
     _keteranganController.clear();
 
-    final ticketCode = widget.api.aduans.isNotEmpty
-        ? widget.api.aduans.first.kodeTiket
-        : '#NC-${DateTime.now().millisecondsSinceEpoch % 1000}';
+    final sentToServer = result.sent;
+    final ticketCode = result.kodeTiket;
+    final isConflictOrValidation =
+        result.outcome == 'conflict' || result.outcome == 'validation_rejected';
 
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -218,12 +231,24 @@ class _LaporPageState extends State<LaporPage> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: sentToServer ? AppTheme.successSoft : AppTheme.warningSoft,
+                color: sentToServer
+                    ? AppTheme.successSoft
+                    : isConflictOrValidation
+                        ? AppTheme.dangerSoft
+                        : AppTheme.warningSoft,
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                sentToServer ? Icons.check_circle_outline : Icons.cloud_off,
-                color: sentToServer ? AppTheme.success : AppTheme.warning,
+                sentToServer
+                    ? Icons.check_circle_outline
+                    : isConflictOrValidation
+                        ? Icons.error_outline
+                        : Icons.cloud_off,
+                color: sentToServer
+                    ? AppTheme.success
+                    : isConflictOrValidation
+                        ? AppTheme.danger
+                        : AppTheme.warning,
                 size: 32,
               ),
             ),
@@ -231,12 +256,14 @@ class _LaporPageState extends State<LaporPage> {
             Text(
               sentToServer
                   ? 'Tiket Aduan Terkirim'
-                  : 'Tersimpan di Cache Offline',
+                  : isConflictOrValidation
+                      ? 'Perlu Tindakan pada Antrean'
+                      : 'Tersimpan Aman di Perangkat',
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
             Text(
-              'Kode Tiket: $ticketCode',
+              ticketCode == null ? 'Kode tiket akan muncul setelah konfirmasi server.' : 'Kode Tiket: $ticketCode',
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -245,7 +272,7 @@ class _LaporPageState extends State<LaporPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '$komoditas di $pasar (${formatRupiah(harga)} vs HET ${formatRupiah(het)}) telah dicatat untuk verifikasi Satgas Pangan.',
+              result.message,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
             ),
@@ -271,41 +298,23 @@ class _LaporPageState extends State<LaporPage> {
   @override
   Widget build(BuildContext context) {
     final aduans = widget.api.aduans;
-    final enteredHarga = int.tryParse(_hargaController.text.trim());
-    final enteredHet = int.tryParse(_hetController.text.trim());
-    final hasDiff = enteredHarga != null && enteredHet != null && enteredHet > 0;
-    final diffAmount = hasDiff ? enteredHarga - enteredHet : 0;
-    final diffPercent = hasDiff
-        ? (((enteredHarga - enteredHet) / enteredHet) * 100).toStringAsFixed(1)
-        : '0';
-
     return RefreshIndicator(
       onRefresh: () => widget.api.refreshAll(),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Guided 3-step connected header
+          // Guided 3-step connected header (wraps cleanly at large text scales)
           StyledCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                const _StepPill(step: '1', label: 'Komoditas'),
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    color: AppTheme.primarySoft,
-                  ),
-                ),
-                const _StepPill(step: '2', label: 'Harga'),
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    color: AppTheme.primarySoft,
-                  ),
-                ),
-                const _StepPill(step: '3', label: 'Tiket'),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: const [
+                _StepPill(step: '1', label: 'Komoditas'),
+                _StepPill(step: '2', label: 'Harga'),
+                _StepPill(step: '3', label: 'Tiket'),
               ],
             ),
           ),
@@ -323,86 +332,92 @@ class _LaporPageState extends State<LaporPage> {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 10),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: 2.3,
-                    children: _komoditasCatalog.entries.map((entry) {
-                      final active = _selectedKomoditas == entry.key;
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          setState(() {
-                            _selectedKomoditas = entry.key;
-                            _hetController.text = entry.value.het.toString();
-                          });
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            gradient: active
-                                ? const LinearGradient(
-                                    colors: [AppTheme.primarySoft, Color(0xFFF0F9FF)],
-                                  )
-                                : null,
-                            color: active ? null : AppTheme.background,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: active ? AppTheme.primary : AppTheme.border,
-                              width: active ? 1.6 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                entry.value.icon,
-                                size: 20,
-                                color: active ? AppTheme.primary : AppTheme.textSecondary,
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isVeryNarrow = constraints.maxWidth < 260;
+                      final itemWidth = isVeryNarrow
+                          ? constraints.maxWidth
+                          : (constraints.maxWidth - 10) / 2;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: _komoditasCatalog.entries.map((entry) {
+                          final active = _selectedKomoditas == entry.key;
+                          return SizedBox(
+                            width: itemWidth,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                setState(() {
+                                  _selectedKomoditas = entry.key;
+                                });
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                decoration: BoxDecoration(
+                                  gradient: active
+                                      ? const LinearGradient(
+                                          colors: [AppTheme.primarySoft, Color(0xFFF0F9FF)],
+                                        )
+                                      : null,
+                                  color: active ? null : AppTheme.background,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: active ? AppTheme.primary : AppTheme.border,
+                                    width: active ? 1.6 : 1,
+                                  ),
+                                ),
+                                child: Row(
                                   children: [
-                                    Text(
-                                      entry.key,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: active
-                                            ? AppTheme.primaryDark
-                                            : AppTheme.textPrimary,
+                                    Icon(
+                                      entry.value.icon,
+                                      size: 20,
+                                      color: active ? AppTheme.primary : AppTheme.textSecondary,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            entry.key,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: active
+                                                  ? AppTheme.primaryDark
+                                                  : AppTheme.textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Per ${_unitFor(entry.key)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    Text(
-                                      'HET ${formatRupiah(entry.value.het)}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        color: AppTheme.textSecondary,
+                                    if (active)
+                                      const Icon(
+                                        Icons.check_circle,
+                                        size: 15,
+                                        color: AppTheme.primary,
                                       ),
-                                    ),
                                   ],
                                 ),
                               ),
-                              if (active)
-                                const Icon(
-                                  Icons.check_circle,
-                                  size: 15,
-                                  color: AppTheme.primary,
-                                ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        }).toList(),
                       );
-                    }).toList(),
+                    },
                   ),
                   const SizedBox(height: 16),
                   const Text(
@@ -412,7 +427,10 @@ class _LaporPageState extends State<LaporPage> {
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: _namaController,
-                    decoration: const InputDecoration(labelText: 'Nama Pelapor'),
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Pelapor',
+                      hintText: 'Masukkan nama Anda',
+                    ),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
                   ),
                   const SizedBox(height: 12),
@@ -429,6 +447,7 @@ class _LaporPageState extends State<LaporPage> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _wilayahController,
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(labelText: 'Wilayah / Kabupaten'),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
                   ),
@@ -442,65 +461,20 @@ class _LaporPageState extends State<LaporPage> {
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _hargaController,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Harga Pasar (Rp)',
-                            hintText: '18500',
-                          ),
-                          validator: (v) {
-                            final parsed = int.tryParse((v ?? '').trim());
-                            if (parsed == null || parsed < 100) {
-                              return 'Minimal Rp 100';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _hetController,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(labelText: 'HET Acuan (Rp)'),
-                          validator: (v) {
-                            final parsed = int.tryParse((v ?? '').trim());
-                            if (parsed == null || parsed < 100) {
-                              return 'Minimal Rp 100';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (hasDiff) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: diffAmount > 0 ? AppTheme.dangerSoft : AppTheme.successSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        diffAmount > 0
-                            ? 'Selisih: +${formatRupiah(diffAmount)} (+$diffPercent% di atas HET)'
-                            : 'Harga masih sesuai/di bawah HET resmi',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: diffAmount > 0 ? AppTheme.danger : AppTheme.success,
-                        ),
-                      ),
+                  TextFormField(
+                    controller: _hargaController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Harga pasar (Rp per ${_unitFor(_selectedKomoditas)})',
+                      hintText: '18500',
+                      helperText: 'Harga acuan diperiksa sesuai wilayah dan satuan setelah laporan diterima.',
+                      helperMaxLines: 4,
                     ),
-                  ],
+                    validator: (v) {
+                      final parsed = int.tryParse((v ?? '').trim());
+                      return parsed == null || parsed < 100 ? 'Minimal Rp 100' : null;
+                    },
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'Tag Kondisi Cepat (Opsional):',
@@ -653,9 +627,234 @@ class _LaporPageState extends State<LaporPage> {
             ),
           ),
           const SizedBox(height: 20),
+          if (widget.api.pendingQueue.isNotEmpty) ...[
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  'Antrean (${widget.api.pendingQueue.length})',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                TextButton.icon(
+                  onPressed: widget.api.isSyncingQueue
+                      ? null
+                      : () async {
+                          await widget.api.syncPendingAduans(forceManual: true);
+                        },
+                  icon: const Icon(Icons.sync, size: 16),
+                  label: Text(widget.api.isSyncingQueue ? 'Mengirim...' : 'Kirim Ulang'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...widget.api.pendingQueue.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: StyledCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            item.payload['nama_komoditas']?.toString() ?? 'Laporan Harga',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: item.status == 'Gagal Dikirim' ||
+                                      item.status == 'Perlu Perbaikan' ||
+                                      item.status == 'Konflik ID' ||
+                                      item.status == 'Foto Hilang'
+                                  ? AppTheme.dangerSoft
+                                  : AppTheme.warningSoft,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              item.status,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: item.status == 'Gagal Dikirim' ||
+                                        item.status == 'Perlu Perbaikan' ||
+                                        item.status == 'Konflik ID' ||
+                                        item.status == 'Foto Hilang'
+                                    ? AppTheme.danger
+                                    : AppTheme.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${item.payload['lokasi_pasar'] ?? '-'} · ${item.payload['wilayah'] ?? '-'}',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      if (item.lastError != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          item.lastError!,
+                          style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        children: [
+                          if (item.status == 'Konflik ID')
+                            TextButton(
+                              onPressed: () => widget.api
+                                  .cloneQueuedItemWithNewId(item.clientSubmissionId),
+                              child: const Text(
+                                'Kirim sebagai Laporan Baru',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          if (item.status == 'Foto Hilang')
+                            TextButton(
+                              onPressed: () async {
+                                final picked = await _picker.pickImage(
+                                  source: ImageSource.gallery,
+                                  maxWidth: 1600,
+                                  imageQuality: 82,
+                                );
+                                if (picked == null) return;
+                                final b = await picked.readAsBytes();
+                                await widget.api.reattachPhotoToQueueItem(
+                                  item.clientSubmissionId,
+                                  b,
+                                  picked.name,
+                                );
+                              },
+                              child: const Text(
+                                'Pilih Ulang Foto',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          TextButton(
+                            onPressed: () =>
+                                widget.api.cancelQueuedAduan(item.clientSubmissionId),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.danger,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                            ),
+                            child: const Text(
+                              'Batalkan & Hapus Lokal',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (widget.api.savedTickets.isNotEmpty) ...[
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  'Tiket Saya (${widget.api.savedTickets.length})',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                TextButton.icon(
+                  onPressed: () => widget.api.refreshSavedTickets(),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Perbarui Status'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...widget.api.savedTickets.map(
+              (ticket) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: StyledCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            ticket.kodeTiket,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.primaryDark,
+                            ),
+                          ),
+                          _ReportStatusPill(status: ticket.statusVerifikasi),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${ticket.namaKomoditas} · ${ticket.lokasiPasar}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        ticket.hetAcuan != null
+                            ? '${formatRupiah(ticket.hargaDilaporkan)} (acuan ${formatRupiah(ticket.hetAcuan!)})'
+                            : '${formatRupiah(ticket.hargaDilaporkan)} (Harga acuan belum tersedia)',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      if (ticket.hetAcuan != null && ticket.hetAcuan! > 0)
+                        Text(
+                          ticket.hargaDilaporkan == ticket.hetAcuan
+                              ? 'Sama dengan harga acuan'
+                              : '${formatRupiah((ticket.hargaDilaporkan - ticket.hetAcuan!).abs())} '
+                                  '${ticket.hargaDilaporkan > ticket.hetAcuan! ? "di atas" : "di bawah"} harga acuan',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      if (ticket.ringkasanPublik != null &&
+                          ticket.ringkasanPublik!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          ticket.ringkasanPublik!,
+                          style: const TextStyle(fontSize: 12, color: AppTheme.primaryDark),
+                        ),
+                      ],
+                      if (ticket.statusVerifikasi == 'Ditolak' &&
+                          ticket.alasanPenolakan != null &&
+                          ticket.alasanPenolakan!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Alasan penolakan: ${ticket.alasanPenolakan!}',
+                          style: const TextStyle(fontSize: 12, color: AppTheme.danger),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text(
             'Riwayat Tiket Aduan (${aduans.length})',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
           ...aduans.map(
@@ -667,8 +866,11 @@ class _LaporPageState extends State<LaporPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -695,19 +897,42 @@ class _LaporPageState extends State<LaporPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (HET ${formatRupiah(aduan.hetAcuan)})',
-                        style: const TextStyle(
+                        aduan.hetAcuan != null
+                            ? 'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (${aduan.jenisHargaAcuan ?? 'HET'} ${formatRupiah(aduan.hetAcuan!)})'
+                            : 'Dilaporkan: ${formatRupiah(aduan.hargaDilaporkan)} (Harga acuan belum tersedia)',
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.danger,
+                          color: aduan.hetAcuan != null
+                              ? AppTheme.danger
+                              : AppTheme.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Pelapor: ${aduan.namaPelapor} (${aduan.wilayah})',
+                        'Wilayah: ${aduan.wilayah}',
                         style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
-                      if (aduan.fotoUrl != null || aduan.namaFoto != null) ...[
+                      if (aduan.ringkasanPublik != null &&
+                          aduan.ringkasanPublik!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Perkembangan: ${aduan.ringkasanPublik!}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (aduan.hasFoto || aduan.fotoUrl != null || aduan.namaFoto != null) ...[
                         const SizedBox(height: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(

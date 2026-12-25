@@ -169,14 +169,14 @@ class _LogistikPageState extends State<LogistikPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Keamanan Pelayaran Aktif',
+                                      'Informasi Distribusi Pasokan',
                                       style: TextStyle(
                                         fontSize: 14,
-                                        fontWeight: FontWeight.w800,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                     Text(
-                                      'Koordinat GPS disamarkan untuk cegah risiko pembajakan; warga memantau koridor & ETA sandar.',
+                                      'Pantau jadwal pasokan pangan menuju wilayah Anda. Detail teknis pelayaran dikelola petugas.',
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         color: AppTheme.textSecondary,
@@ -283,24 +283,13 @@ class _LogistikPageState extends State<LogistikPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              _DetailRow(label: 'Kawasan', value: kapal.kawasan),
-              _DetailRow(
-                label: 'Koridor / Perairan',
-                value: [
-                  if (kapal.koridorTrayek != null) kapal.koridorTrayek!,
-                  if (kapal.lokasiPerairan != null) kapal.lokasiPerairan!,
-                ].isEmpty
-                    ? '${kapal.ruteAsal} → ${kapal.ruteTujuan}'
-                    : [
-                        if (kapal.koridorTrayek != null) kapal.koridorTrayek!,
-                        if (kapal.lokasiPerairan != null) kapal.lokasiPerairan!,
-                      ].join(' · '),
-              ),
-              _DetailRow(label: 'Rute Pelayaran', value: '${kapal.ruteAsal} → ${kapal.ruteTujuan}'),
-              _DetailRow(label: 'Muatan Utama', value: '${kapal.muatanUtama} (${kapal.kapasitasTon} ton)'),
-              _DetailRow(label: 'Estimasi Tiba (ETA)', value: kapal.etaTiba),
-              _DetailRow(label: 'Tinggi Gelombang', value: '${kapal.tinggiGelombangM.toStringAsFixed(1)} meter'),
-              _DetailRow(label: 'Status', value: '${kapal.statusPelayaran} (${kapal.persentaseProgres}%)'),
+              _DetailRow(label: 'Wilayah', value: kapal.kawasan),
+              _DetailRow(label: 'Rute Pengiriman', value: '${kapal.ruteAsal} → ${kapal.ruteTujuan}'),
+              _DetailRow(label: 'Muatan Pokok', value: kapal.muatanUtama),
+              _DetailRow(label: 'Perkiraan Tiba', value: kapal.etaTiba),
+              _DetailRow(label: 'Status Pasokan', value: kapal.statusWarga),
+              if (kapal.sumberData != null)
+                _DetailRow(label: 'Sumber Data', value: kapal.sumberData!),
               if (kapal.catatan != null && kapal.catatan!.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -367,11 +356,11 @@ class _VesselBoardingCard extends StatelessWidget {
               children: [
                 Flexible(
                   child: Text(
-                    '${kapal.kodeKapal} · ${kapal.kawasan} · ${kapal.kapasitasTon} ton',
+                    kapal.kawasan,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: badgeFg,
                     ),
                   ),
@@ -384,10 +373,10 @@ class _VesselBoardingCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    kapal.statusPelayaran,
+                    kapal.statusWarga,
                     style: TextStyle(
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: badgeFg,
                     ),
                   ),
@@ -436,28 +425,16 @@ class _VesselBoardingCard extends StatelessWidget {
                         const Icon(Icons.event_available, size: 15, color: AppTheme.primary),
                         const SizedBox(width: 5),
                         Text(
-                          'ETA: ${kapal.etaTiba}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          'Perkiraan tiba: ${kapal.etaTiba}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: kapal.tinggiGelombangM >= 2.5
-                            ? AppTheme.warningSoft
-                            : AppTheme.background,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'Gelombang ${kapal.tinggiGelombangM.toStringAsFixed(1)} m',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: kapal.tinggiGelombangM >= 2.5
-                              ? const Color(0xFF92400E)
-                              : AppTheme.textSecondary,
-                        ),
+                    Text(
+                      kapal.sumberData ?? 'Data petugas',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
                       ),
                     ),
                   ],

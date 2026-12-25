@@ -1,0 +1,157 @@
+name: NusaChain CI
+
+on:
+  push:
+    branches: [main, "audit/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-sqlite:
+    name: Backend (Laravel + Composer Audit + SQLite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-pabw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, sqlite3, pdo_sqlite, curl, fileinfo, xml
+      - run: composer validate --strict --no-check-publish
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer audit
+      - run: cp .env.example .env && php artisan key:generate
+      - run: touch database/database.sqlite
+      - run: php artisan test
+      - run: DB_CONNECTION=sqlite php ../scripts/verify_parallel_concurrency.php
+
+  backend-mysql:
+    name: Backend (MySQL 8.4 Upgrade, Restore & Concurrency)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, pdo_mysql, mysqli, curl, fileinfo, xml
+      - name: Install backend dependencies from lockfile
+        working-directory: backend-pabw
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+      - name: Provision scoped test account on disposable runner
+        run: |
+          MYSQL_PWD=ci_root_password mysql -h127.0.0.1 -uroot <<'SQL'
+          CREATE USER 'nc_test'@'%' IDENTIFIED BY 'ci_test_only';
+          GRANT ALL ON `nctest%`.* TO 'nc_test'@'%';
+          SQL
+      - name: Verify MySQL baseline upgrade, backup, restore, and rollback
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USERNAME: nc_test
+          MYSQL_PASSWORD: ci_test_only
+        run: bash scripts/verify_mysql_upgrade_and_restore.sh
+      - name: Verify real multi-process parallel concurrency on MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USERNAME: nc_test
+          DB_PASSWORD: ci_test_only
+        run: php scripts/verify_parallel_concurrency.php
+
+  frontend-and-e2e:
+    name: Frontend (Lint, Audit, Build & Playwright E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, sqlite3, pdo_sqlite, curl, fileinfo, xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-pabw/package-lock.json
+      - name: Backend setup for live E2E API
+        working-directory: backend-pabw
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+          touch /tmp/nc_ci_e2e.sqlite
+          DB_CONNECTION=sqlite DB_DATABASE=/tmp/nc_ci_e2e.sqlite php artisan migrate --force --seed
+      - name: Frontend audit, lint & production build
+        working-directory: frontend-pabw
+        env:
+          VITE_API_URL: http://127.0.0.1:8011/api
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run lint
+          npm run build
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Install Playwright Chromium & run E2E + visual regression
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          DB_CONNECTION=sqlite DB_DATABASE=/tmp/nc_ci_e2e.sqlite php backend-pabw/artisan serve --host=127.0.0.1 --port=8011 >/tmp/ci_api.log 2>&1 &
+          API_PID=$!
+          npm --prefix frontend-pabw run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/ci_web.log 2>&1 &
+          WEB_PID=$!
+          trap "kill $API_PID $WEB_PID 2>/dev/null || true" EXIT
+          sleep 4
+          API_URL=http://127.0.0.1:8011 WEB_URL=http://127.0.0.1:4173 node scripts/e2e_web_playwright.mjs
+          cd mobile-dppb
+          flutter pub get
+          flutter test --dart-define=TEST_API_URL=http://127.0.0.1:8011/api/v1 --dart-define=TEST_WEB_URL=http://127.0.0.1:4173 test/live_delivery_test.dart
+      - name: Upload sanitized E2E screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: docs/evidence/*.png
+          if-no-files-found: ignore
+
+  mobile:
+    name: Mobile (Flutter Analyze, Test & Debug APK Test Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-dppb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build debug APK (unsigned test artifact only; official release signing requires protected environment)
+        run: flutter build apk --debug --dart-define=API_BASE_URL=https://staging.example.invalid/api/v1

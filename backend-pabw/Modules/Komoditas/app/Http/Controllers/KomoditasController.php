@@ -4,25 +4,33 @@ namespace Modules\Komoditas\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\BeritaLaporan;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Modules\Komoditas\Http\Requests\KomoditasRequest;
 use Modules\Komoditas\Models\KomoditasHarga;
+use Modules\Komoditas\Models\KomoditasHargaHistory;
 
 class KomoditasController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $scopedKawasan = $request->user()?->scopedKawasan();
         $search = $request->string('search')->trim()->toString();
         $wilayah = $request->string('wilayah')->trim()->toString();
-        $kawasan = $request->string('kawasan')->trim()->toString();
+        $kawasan = $scopedKawasan ?? $request->string('kawasan')->trim()->toString();
         $provinsi = $request->string('provinsi')->trim()->toString();
         $zonaHet = $request->string('zona_het')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
+        $perPage = $request->integer('per_page');
 
-        $komoditasList = KomoditasHarga::query()
-            ->with('updater:id,name,role')
+        $query = KomoditasHarga::query()
+            ->with([
+                'updater:id,name,role',
+                'histories' => fn ($q) => $q->orderByDesc('recorded_at')->limit(14),
+            ])
             ->when($search !== '', function (Builder $query) use ($search) {
                 $query->where(function (Builder $q) use ($search) {
                     $q->where('nama_komoditas', 'like', "%{$search}%")
@@ -39,28 +47,46 @@ class KomoditasController extends Controller
             ->when($provinsi !== '', fn (Builder $query) => $query->where('provinsi', $provinsi))
             ->when($zonaHet !== '', fn (Builder $query) => $query->where('zona_het', $zonaHet))
             ->when($status !== '', fn (Builder $query) => $query->where('status_stok', $status))
-            ->orderBy('ketahanan_hari')
-            ->get();
+            ->orderBy('ketahanan_hari');
+
+        if ($perPage > 0) {
+            return response()->json($query->paginate(min($perPage, 100)));
+        }
+
+        $komoditasList = $query->get();
+        $komoditasList->each(function (KomoditasHarga $item) {
+            $item->setRelation('histories', $item->histories->sortBy('recorded_at')->values());
+        });
 
         return response()->json($komoditasList);
     }
 
-    public function show(int|string $id): JsonResponse
+    public function show(Request $request, int|string $id): JsonResponse
     {
-        return response()->json($this->findKomoditas($id)->load('updater:id,name,role'));
+        $item = $this->findKomoditas($id);
+        $this->authorizeKawasan($request, $item->kawasan);
+
+        return response()->json($item->load(['updater:id,name,role', 'histories']));
     }
 
     public function store(KomoditasRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $kawasan = $data['kawasan'] ?? $request->user()?->scopedKawasan() ?? 'Kawasan Tengah';
+        $this->authorizeKawasan($request, $kawasan);
+
         $data['updated_by'] = $request->user()?->id;
-        $data['kawasan'] = $data['kawasan'] ?? 'Kawasan Tengah';
+        $data['kawasan'] = $kawasan;
         $data['provinsi'] = $data['provinsi'] ?? 'Nusa Tenggara Timur';
         $data['zona_het'] = $data['zona_het'] ?? 'Zona 2';
+        $data['jenis_harga_acuan'] = $data['jenis_harga_acuan'] ?? 'HET';
+        $data['sumber_data'] = $data['sumber_data'] ?? 'Manual Petugas';
         $data['nama_gudang'] = $data['nama_gudang'] ?? 'Gudang Bulog '.$data['wilayah'];
         $data['kapasitas_gudang_ton'] = $data['kapasitas_gudang_ton'] ?? max(150.0, (float) $data['stok_ton']);
         $data['konsumsi_harian_ton'] = $data['konsumsi_harian_ton'] ?? 6.0;
         $data['nomor_sk_bapanas'] = $data['nomor_sk_bapanas'] ?? "Perbadan Pangan No. 5/2024 ({$data['zona_het']})";
+        $data['sumber_harga'] = $data['sumber_harga'] ?? 'Input Petugas Disperindag';
+        $data['tanggal_berlaku_acuan'] = $data['tanggal_berlaku_acuan'] ?? now()->toDateString();
 
         if (! isset($data['ketahanan_hari'])) {
             $data['ketahanan_hari'] = (int) floor($data['stok_ton'] / max((float) $data['konsumsi_harian_ton'], 0.1));
@@ -70,15 +96,39 @@ class KomoditasController extends Controller
             $data['status_stok'] = $this->deriveStatusStok((int) $data['ketahanan_hari']);
         }
 
-        $item = KomoditasHarga::create($data)->load('updater:id,name,role');
+        $item = DB::transaction(function () use ($data, $request) {
+            $created = KomoditasHarga::create($data);
 
-        return response()->json($item, 201);
+            KomoditasHargaHistory::create([
+                'komoditas_harga_id' => $created->id,
+                'harga_pasar' => $created->harga_pasar,
+                'het_resmi' => $created->het_resmi,
+                'jenis_harga_acuan' => $created->jenis_harga_acuan,
+                'sumber_data' => $created->sumber_data,
+                'updated_by' => $request->user()?->id,
+                'catatan' => 'Pencatatan awal komoditas.',
+                'recorded_at' => now(),
+            ]);
+
+            return $created;
+        });
+
+        AuditLogger::log($request, 'komoditas.created', 'KomoditasHarga', $item->id, $item->kawasan, [
+            'nama_komoditas' => $item->nama_komoditas,
+            'wilayah' => $item->wilayah,
+            'het_resmi' => $item->het_resmi,
+        ]);
+
+        return response()->json($item->load(['updater:id,name,role', 'histories']), 201);
     }
 
     public function update(KomoditasRequest $request, int|string $id): JsonResponse
     {
         $item = $this->findKomoditas($id);
+        $this->authorizeKawasan($request, $item->kawasan);
+
         $oldHet = (int) $item->het_resmi;
+        $oldHarga = (int) $item->harga_pasar;
         $data = collect($request->validated())
             ->except([
                 'publikasikan_berita_het',
@@ -88,6 +138,11 @@ class KomoditasController extends Controller
                 'isi_berita_het',
             ])
             ->toArray();
+
+        if (isset($data['kawasan'])) {
+            $this->authorizeKawasan($request, $data['kawasan']);
+        }
+
         $data['updated_by'] = $request->user()?->id;
 
         if (! isset($data['ketahanan_hari']) && (isset($data['stok_ton']) || isset($data['konsumsi_harian_ton']))) {
@@ -100,42 +155,69 @@ class KomoditasController extends Controller
             $data['status_stok'] = $this->deriveStatusStok((int) $data['ketahanan_hari']);
         }
 
-        $item->update($data);
-        $fresh = $item->fresh()->load('updater:id,name,role');
+        [$fresh, $berita] = DB::transaction(function () use ($item, $data, $oldHet, $oldHarga, $request) {
+            $item->update($data);
+            $updated = $item->fresh();
 
-        $berita = null;
-        if ($request->boolean('publikasikan_berita_het') && (int) $fresh->het_resmi !== $oldHet) {
-            $arah = $fresh->het_resmi > $oldHet ? 'Naik' : 'Turun';
-            $oldFmt = 'Rp '.number_format($oldHet, 0, ',', '.').'/'.$fresh->satuan;
-            $newFmt = 'Rp '.number_format($fresh->het_resmi, 0, ',', '.').'/'.$fresh->satuan;
-            $alasan = trim((string) $request->input('alasan_perubahan_het', ''));
+            if ((int) $updated->het_resmi !== $oldHet || (int) $updated->harga_pasar !== $oldHarga) {
+                KomoditasHargaHistory::create([
+                    'komoditas_harga_id' => $updated->id,
+                    'harga_pasar' => $updated->harga_pasar,
+                    'het_resmi' => $updated->het_resmi,
+                    'jenis_harga_acuan' => $updated->jenis_harga_acuan ?? 'HET',
+                    'sumber_data' => $updated->sumber_data ?? 'Manual Petugas',
+                    'updated_by' => $request->user()?->id,
+                    'catatan' => trim((string) $request->input('alasan_perubahan_het', 'Pembaruan harga/acuan oleh petugas.')),
+                    'recorded_at' => now(),
+                ]);
+            }
 
-            $judul = filled($request->input('judul_berita_het'))
-                ? trim((string) $request->input('judul_berita_het'))
-                : "Penyesuaian HET {$fresh->nama_komoditas} di {$fresh->wilayah}: {$arah} menjadi {$newFmt}";
+            $published = null;
+            if ($request->boolean('publikasikan_berita_het') && (int) $updated->het_resmi !== $oldHet) {
+                $arah = $updated->het_resmi > $oldHet ? 'Naik' : 'Turun';
+                $oldFmt = 'Rp '.number_format($oldHet, 0, ',', '.').'/'.$updated->satuan;
+                $newFmt = 'Rp '.number_format($updated->het_resmi, 0, ',', '.').'/'.$updated->satuan;
+                $alasan = trim((string) $request->input('alasan_perubahan_het', ''));
+                $jenisAcuan = $updated->jenis_harga_acuan ?? 'HET';
 
-            $ringkasan = filled($request->input('ringkasan_berita_het'))
-                ? trim((string) $request->input('ringkasan_berita_het'))
-                : "HET resmi {$fresh->nama_komoditas} ({$fresh->zona_het}) disesuaikan dari {$oldFmt} menjadi {$newFmt}. Alasan: {$alasan}";
+                $judul = filled($request->input('judul_berita_het'))
+                    ? trim((string) $request->input('judul_berita_het'))
+                    : "Penyesuaian {$jenisAcuan} {$updated->nama_komoditas} di {$updated->wilayah}: {$arah} menjadi {$newFmt}";
 
-            $isiLengkap = filled($request->input('isi_berita_het'))
-                ? trim((string) $request->input('isi_berita_het'))
-                : "Pemerintah melalui pembaruan acuan regulasi ({$fresh->nomor_sk_bapanas}) menetapkan penyesuaian Harga Eceran Tertinggi (HET) {$fresh->nama_komoditas} wilayah {$fresh->wilayah}, {$fresh->provinsi} ({$fresh->zona_het}) dari {$oldFmt} menjadi {$newFmt}.\n\nAlasan penyesuaian: {$alasan}\n\nMasyarakat diimbau melaporkan melalui aplikasi NusaChain apabila menemukan penjualan di atas batas HET terbaru.";
+                $ringkasan = filled($request->input('ringkasan_berita_het'))
+                    ? trim((string) $request->input('ringkasan_berita_het'))
+                    : "{$jenisAcuan} resmi {$updated->nama_komoditas} ({$updated->zona_het}) disesuaikan dari {$oldFmt} menjadi {$newFmt}. Alasan: {$alasan}";
 
-            $berita = BeritaLaporan::create([
-                'judul' => $judul,
-                'kategori' => 'Penyesuaian HET',
-                'kawasan' => $fresh->kawasan ?? 'Kawasan Tengah',
-                'wilayah' => $fresh->wilayah,
-                'ringkasan' => $ringkasan,
-                'isi_lengkap' => $isiLengkap,
-                'dampak_sebelum' => "HET {$oldFmt}",
-                'dampak_sesudah' => "HET {$newFmt}",
-                'jumlah_aduan_terkait' => 0,
-                'sumber' => $request->user()->instansi ?: 'Disperindag & Satgas Pangan',
-                'tanggal_terbit' => now()->toDateString(),
-            ]);
-        }
+                $isiLengkap = filled($request->input('isi_berita_het'))
+                    ? trim((string) $request->input('isi_berita_het'))
+                    : "Pemerintah melalui pembaruan acuan regulasi ({$updated->nomor_sk_bapanas}) menetapkan penyesuaian {$jenisAcuan} {$updated->nama_komoditas} wilayah {$updated->wilayah}, {$updated->provinsi} ({$updated->zona_het}) dari {$oldFmt} menjadi {$newFmt}.\n\nAlasan penyesuaian: {$alasan}\n\nMasyarakat diimbau melaporkan melalui aplikasi NusaChain apabila menemukan penjualan jauh di atas harga acuan terbaru.";
+
+                $published = BeritaLaporan::create([
+                    'judul' => $judul,
+                    'kategori' => 'Penyesuaian HET',
+                    'kawasan' => $updated->kawasan ?? 'Kawasan Tengah',
+                    'wilayah' => $updated->wilayah,
+                    'ringkasan' => $ringkasan,
+                    'isi_lengkap' => $isiLengkap,
+                    'dampak_sebelum' => "{$jenisAcuan} {$oldFmt}",
+                    'dampak_sesudah' => "{$jenisAcuan} {$newFmt}",
+                    'jumlah_aduan_terkait' => 0,
+                    'sumber' => $request->user()->instansi ?: 'Disperindag & Satgas Pangan',
+                    'tanggal_terbit' => now()->toDateString(),
+                ]);
+            }
+
+            return [$updated, $published];
+        });
+
+        AuditLogger::log($request, 'komoditas.updated', 'KomoditasHarga', $fresh->id, $fresh->kawasan, [
+            'old_het' => $oldHet,
+            'new_het' => $fresh->het_resmi,
+            'old_harga' => $oldHarga,
+            'new_harga' => $fresh->harga_pasar,
+        ]);
+
+        $fresh->load(['updater:id,name,role', 'histories']);
 
         return response()->json($berita ? [...$fresh->toArray(), 'berita_terbit' => $berita] : $fresh);
     }
@@ -146,6 +228,7 @@ class KomoditasController extends Controller
     public function updateStok(Request $request, int|string $id): JsonResponse
     {
         $item = $this->findKomoditas($id);
+        $this->authorizeKawasan($request, $item->kawasan);
 
         $validated = $request->validate([
             'nama_gudang' => ['sometimes', 'required', 'string', 'max:120'],
@@ -170,6 +253,7 @@ class KomoditasController extends Controller
             ], 422);
         }
 
+        $oldStok = (float) $item->stok_ton;
         $ketahananHari = (int) floor($stok / $konsumsi);
 
         $item->update([
@@ -179,20 +263,43 @@ class KomoditasController extends Controller
             'stok_ton' => $stok,
             'ketahanan_hari' => $ketahananHari,
             'status_stok' => $this->deriveStatusStok($ketahananHari),
+            'sumber_data' => 'Manual Petugas',
             'updated_by' => $request->user()->id,
+        ]);
+
+        AuditLogger::log($request, 'stok.updated', 'KomoditasHarga', $item->id, $item->kawasan, [
+            'old_stok_ton' => $oldStok,
+            'new_stok_ton' => $stok,
+            'ketahanan_hari' => $ketahananHari,
         ]);
 
         return response()->json($item->fresh()->load('updater:id,name,role'));
     }
 
-    public function destroy(int|string $id): JsonResponse
+    public function destroy(Request $request, int|string $id): JsonResponse
     {
         $item = $this->findKomoditas($id);
+        $this->authorizeKawasan($request, $item->kawasan);
+
+        $itemId = $item->id;
+        $kawasan = $item->kawasan;
+        $nama = $item->nama_komoditas;
         $item->delete();
+
+        AuditLogger::log($request, 'komoditas.deleted', 'KomoditasHarga', $itemId, $kawasan, [
+            'nama_komoditas' => $nama,
+        ]);
 
         return response()->json([
             'message' => 'Data komoditas berhasil dihapus.',
         ]);
+    }
+
+    private function authorizeKawasan(Request $request, ?string $kawasan): void
+    {
+        if (! $request->user()?->canAccessKawasan($kawasan)) {
+            abort(403, 'Anda tidak memiliki akses untuk komoditas di luar wilayah penugasan Anda.');
+        }
     }
 
     private function findKomoditas(int|string $id): KomoditasHarga

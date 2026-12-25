@@ -30,6 +30,16 @@ export default function ArmadaPage() {
   const [kawasan, setKawasan] = useState(() => defaultKawasanFromUser(user));
   const [loading, setLoading] = useState(true);
   const [noticeVessel, setNoticeVessel] = useState(null);
+  const [receiptVessel, setReceiptVessel] = useState(null);
+  const [komoditasOptions, setKomoditasOptions] = useState([]);
+  const [receiptForm, setReceiptForm] = useState({
+    komoditas_harga_id: "",
+    jumlah_ton: "",
+    nomor_referensi: "",
+    catatan: "",
+    publikasikan_berita: true,
+  });
+  const [savingReceipt, setSavingReceipt] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -76,6 +86,58 @@ export default function ArmadaPage() {
       setReloadKey((k) => k + 1);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function openReceiptModal(vessel) {
+    setError("");
+    setMessage("");
+    setReceiptVessel(vessel);
+    try {
+      const list = await apiRequest(
+        `/komoditas${vessel.kawasan ? `?kawasan=${encodeURIComponent(vessel.kawasan)}` : ""}`,
+      );
+      const arr = Array.isArray(list) ? list : [];
+      setKomoditasOptions(arr);
+      const defaultKom =
+        arr.find((c) => vessel.rute_tujuan?.toLowerCase().includes(c.wilayah?.split(" ")[0]?.toLowerCase() || "")) ||
+        arr[0];
+      setReceiptForm({
+        komoditas_harga_id: defaultKom ? String(defaultKom.id) : "",
+        jumlah_ton: "",
+        nomor_referensi: "",
+        catatan: "",
+        publikasikan_berita: true,
+      });
+    } catch (err) {
+      setError(err.message);
+      setReceiptVessel(null);
+    }
+  }
+
+  async function handleConfirmReceipt(event) {
+    event.preventDefault();
+    if (!receiptVessel) return;
+    setError("");
+    setSavingReceipt(true);
+    try {
+      const res = await apiRequest(`/logistik/${receiptVessel.id}/terima-pasokan`, {
+        method: "POST",
+        body: JSON.stringify({
+          komoditas_harga_id: Number(receiptForm.komoditas_harga_id),
+          jumlah_ton: Number(receiptForm.jumlah_ton),
+          nomor_referensi: receiptForm.nomor_referensi.trim(),
+          catatan: receiptForm.catatan.trim() || null,
+          publikasikan_berita: receiptForm.publikasikan_berita,
+        }),
+      });
+      setMessage(res?.message || "Penerimaan pasokan berhasil dicatat.");
+      setReceiptVessel(null);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingReceipt(false);
     }
   }
 
@@ -361,6 +423,13 @@ export default function ArmadaPage() {
                         </button>
                         {canManageLogistik && (
                           <>
+                            <button
+                              type="button"
+                              onClick={() => openReceiptModal(item)}
+                              className="nc-btn-subtle"
+                            >
+                              Terima
+                            </button>
                             <Link
                               to={`/armada/${item.id}/edit`}
                               className="nc-btn-subtle"
@@ -396,6 +465,135 @@ export default function ArmadaPage() {
           )
         }
       />
+
+      {receiptVessel && (
+        <div className="fixed inset-0 z-[1000] bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md nc-card overflow-hidden">
+            <div className="nc-card-header px-5 py-4 flex justify-between items-center">
+              <div>
+                <h2 className="font-semibold text-base text-slate-900">
+                  Catat Penerimaan Pasokan
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {receiptVessel.nama_kapal} → {receiptVessel.rute_tujuan}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptVessel(null)}
+                className="px-2 py-1 rounded-md text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Tutup"
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleConfirmReceipt} className="p-5 space-y-3.5">
+              <div>
+                <label className="block mb-1 text-xs font-medium text-slate-700">
+                  Komoditas &amp; gudang tujuan
+                </label>
+                <select
+                  required
+                  value={receiptForm.komoditas_harga_id}
+                  onChange={(e) =>
+                    setReceiptForm((c) => ({
+                      ...c,
+                      komoditas_harga_id: e.target.value,
+                    }))
+                  }
+                  className="nc-select w-full px-3 py-2 text-sm"
+                >
+                  {komoditasOptions.map((kom) => (
+                    <option key={kom.id} value={kom.id}>
+                      {kom.nama_komoditas} · {kom.wilayah} (stok {kom.stok_ton}/{kom.kapasitas_gudang_ton} ton)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-xs font-medium text-slate-700">
+                    Jumlah bongkar (ton)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    required
+                    value={receiptForm.jumlah_ton}
+                    onChange={(e) =>
+                      setReceiptForm((c) => ({ ...c, jumlah_ton: e.target.value }))
+                    }
+                    className="nc-input w-full px-3 py-2 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block mb-1 text-xs font-medium text-slate-700">
+                    Nomor referensi (unik)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="SJ-2026-001"
+                    value={receiptForm.nomor_referensi}
+                    onChange={(e) =>
+                      setReceiptForm((c) => ({
+                        ...c,
+                        nomor_referensi: e.target.value,
+                      }))
+                    }
+                    className="nc-input w-full px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block mb-1 text-xs font-medium text-slate-700">
+                  Catatan penerimaan
+                </label>
+                <textarea
+                  rows={2}
+                  value={receiptForm.catatan}
+                  onChange={(e) =>
+                    setReceiptForm((c) => ({ ...c, catatan: e.target.value }))
+                  }
+                  placeholder="Kondisi muatan, nomor berita acara bongkar..."
+                  className="nc-input w-full px-3 py-2 text-sm"
+                />
+              </div>
+              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={receiptForm.publikasikan_berita}
+                  onChange={(e) =>
+                    setReceiptForm((c) => ({
+                      ...c,
+                      publikasikan_berita: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5"
+                />
+                <span>Terbitkan pemberitahuan pasokan tiba ke aplikasi warga</span>
+              </label>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReceiptVessel(null)}
+                  className="nc-btn-secondary px-3.5 py-2 text-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingReceipt}
+                  className="nc-btn-primary px-4 py-2 text-sm"
+                >
+                  {savingReceipt ? "Menyimpan..." : "Konfirmasi pasokan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

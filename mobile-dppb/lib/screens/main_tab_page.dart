@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/local_prefs_service.dart';
@@ -31,7 +32,6 @@ class _MainTabPageState extends State<MainTabPage> {
   // Cross-tab prefill state (Harga -> Lapor)
   String? _prefillKomoditas;
   String? _prefillWilayah;
-  int? _prefillHet;
   int _prefillTick = 0;
 
   static const List<String> _regions = [
@@ -83,12 +83,10 @@ class _MainTabPageState extends State<MainTabPage> {
   void _jumpToLaporWithPrefill({
     required String komoditas,
     required String wilayah,
-    required int het,
   }) {
     setState(() {
       _prefillKomoditas = komoditas;
       _prefillWilayah = wilayah;
-      _prefillHet = het;
       _prefillTick++;
       _currentIndex = 4;
     });
@@ -155,7 +153,7 @@ class _MainTabPageState extends State<MainTabPage> {
                           bg: AppTheme.warningSoft,
                           title: summary.ewsTitle,
                           subtitle: summary.ewsDescription,
-                          tag: 'EWS BMKG',
+                          tag: 'Info Pasokan',
                           onTap: () {
                             Navigator.pop(context);
                             setState(() => _currentIndex = 1);
@@ -349,7 +347,8 @@ class _MainTabPageState extends State<MainTabPage> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = [
+    final compact = MediaQuery.sizeOf(context).width < 400;
+    final titles = compact ? ['NusaChain', 'Kapal', 'Harga', 'Berita', 'Lapor Harga'] : [
       'NusaChain',
       'Jadwal & Status Kapal',
       'Pantau Harga & HET',
@@ -390,7 +389,6 @@ class _MainTabPageState extends State<MainTabPage> {
         selectedRegion: _selectedRegion,
         prefillKomoditas: _prefillKomoditas,
         prefillWilayah: _prefillWilayah,
-        prefillHet: _prefillHet,
         prefillTick: _prefillTick,
         onGoHome: () => setState(() => _currentIndex = 0),
       ),
@@ -400,8 +398,10 @@ class _MainTabPageState extends State<MainTabPage> {
       appBar: AppBar(
         title: Row(
           children: [
-            const NusaChainLogo(size: 32, showShadow: false),
-            const SizedBox(width: 10),
+            if (!compact) ...[
+              const NusaChainLogo(size: 32, showShadow: false),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,10 +450,10 @@ class _MainTabPageState extends State<MainTabPage> {
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  _api.isOffline ? 'Offline' : 'Live',
+                  _api.isOffline ? 'Offline' : 'Terhubung',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: _api.isOffline ? AppTheme.warning : AppTheme.success,
                   ),
                 ),
@@ -461,7 +461,7 @@ class _MainTabPageState extends State<MainTabPage> {
             ),
           ),
           IconButton(
-            tooltip: 'Notifikasi & Peringatan Dini',
+            tooltip: 'Notifikasi & Peringatan',
             onPressed: _showNotificationsSheet,
             icon: Badge(
               label: Text('$unreadCount'),
@@ -469,20 +469,71 @@ class _MainTabPageState extends State<MainTabPage> {
               child: const Icon(Icons.notifications_outlined),
             ),
           ),
-          IconButton(
-            tooltip: 'Pengaturan Server API',
-            onPressed: _showServerSettings,
-            icon: const Icon(Icons.settings_outlined),
-          ),
+          if (!kReleaseMode)
+            IconButton(
+              tooltip: 'Pengaturan Server API (Mode Dev)',
+              onPressed: _showServerSettings,
+              icon: const Icon(Icons.settings_outlined),
+            ),
         ],
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, color: AppTheme.border),
         ),
       ),
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
+      body: Column(
+        children: [
+          if (_api.isOffline || _api.pendingQueue.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              color: _api.pendingQueue.isNotEmpty
+                  ? AppTheme.warningSoft
+                  : const Color(0xFFF1F5F9),
+              child: Row(
+                children: [
+                  Icon(
+                    _api.isOffline ? Icons.cloud_off_outlined : Icons.sync_outlined,
+                    size: 16,
+                    color: AppTheme.textPrimary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _api.pendingQueue.isNotEmpty
+                          ? '${_api.pendingQueue.length} laporan menunggu dikirim ulang.'
+                          : (_api.lastSyncedAt != null
+                              ? 'Mode offline · Sinkron terakhir ${_api.lastSyncedAt!.hour.toString().padLeft(2, '0')}:${_api.lastSyncedAt!.minute.toString().padLeft(2, '0')}'
+                              : 'Tidak terhubung ke server. Periksa internet Anda.'),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _api.isLoading || _api.isSyncingQueue
+                        ? null
+                        : () => _api.refreshAll(retryNow: true),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                    ),
+                    child: Text(
+                      _api.isSyncingQueue ? 'Mengirim...' : 'Sinkronkan',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _currentIndex,
+              children: pages,
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
