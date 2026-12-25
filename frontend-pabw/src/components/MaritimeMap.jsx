@@ -9,16 +9,6 @@ import {
 } from "../utils/indonesiaRegions";
 
 const BASEMAPS = {
-  voyager: {
-    label: "Peta Standar (CARTO OSM)",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    options: {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 18,
-      referrerPolicy: "strict-origin-when-cross-origin",
-    },
-  },
   osm: {
     label: "OSM Standar",
     url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -29,23 +19,31 @@ const BASEMAPS = {
       referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
+  ocean: {
+    label: "Maritim & Laut (Esri)",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",
+    options: {
+      attribution: "Tiles &copy; Esri &mdash; GEBCO, NOAA, National Geographic",
+      maxZoom: 13,
+      referrerPolicy: "strict-origin-when-cross-origin",
+    },
+  },
+  street: {
+    label: "Peta Jalan (Esri)",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    options: {
+      attribution: "Tiles &copy; Esri",
+      maxZoom: 17,
+      referrerPolicy: "strict-origin-when-cross-origin",
+    },
+  },
   satellite: {
-    label: "Satelit Esri",
+    label: "Satelit (Esri)",
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     options: {
       attribution:
         "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
       maxZoom: 17,
-      referrerPolicy: "strict-origin-when-cross-origin",
-    },
-  },
-  dark: {
-    label: "Gelap",
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    options: {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 18,
       referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
@@ -98,7 +96,7 @@ export default function MaritimeMap({
   });
 
   const [layerMode, setLayerMode] = useState("all");
-  const [basemap, setBasemap] = useState("voyager");
+  const [basemap, setBasemap] = useState("osm");
   const [tileError, setTileError] = useState(false);
 
   const selectedVessel = useMemo(() => {
@@ -124,7 +122,7 @@ export default function MaritimeMap({
     L.control.zoom({ position: "topleft" }).addTo(map);
     L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
 
-    const cfg = BASEMAPS.voyager;
+    const cfg = BASEMAPS.osm;
     tileLayerRef.current = L.tileLayer(cfg.url, cfg.options).addTo(map);
     tileLayerRef.current.on("tileerror", () => setTileError(true));
     tileLayerRef.current.on("tileload", () => setTileError(false));
@@ -160,7 +158,7 @@ export default function MaritimeMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const cfg = BASEMAPS[basemap] || BASEMAPS.voyager;
+    const cfg = BASEMAPS[basemap] || BASEMAPS.osm;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
