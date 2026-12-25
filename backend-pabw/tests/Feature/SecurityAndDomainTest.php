@@ -311,4 +311,33 @@ class SecurityAndDomainTest extends TestCase
         ]);
         $forwarded->assertOk();
     }
+
+    public function test_same_origin_spa_fallback_serves_html_with_security_headers_without_masking_api_404(): void
+    {
+        $spaPath = public_path('spa.html');
+        $hadSpa = is_file($spaPath);
+        if (! $hadSpa) {
+            file_put_contents($spaPath, '<!doctype html><html><body><div id="root">NusaChain</div></body></html>');
+        }
+
+        try {
+            $this->get('/')
+                ->assertOk()
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->assertSee('NusaChain', false);
+
+            $this->get('/audit-logs')
+                ->assertOk()
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertSee('NusaChain', false);
+
+            $this->getJson('/api/endpoint-tidak-ada')
+                ->assertStatus(404);
+        } finally {
+            if (! $hadSpa && is_file($spaPath)) {
+                unlink($spaPath);
+            }
+        }
+    }
 }
