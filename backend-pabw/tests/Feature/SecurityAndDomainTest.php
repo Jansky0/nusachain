@@ -343,4 +343,55 @@ class SecurityAndDomainTest extends TestCase
             }
         }
     }
+
+    public function test_showcase_data_seeder_is_idempotent_and_creates_no_demo_users(): void
+    {
+        $prevEmail = getenv('ADMIN_EMAIL');
+        $prevPass = getenv('ADMIN_PASSWORD');
+        putenv('ADMIN_EMAIL=admin-prod-test@nusachain.id');
+        putenv('ADMIN_PASSWORD=SangatAman123!NusaChain');
+        $_ENV['ADMIN_EMAIL'] = 'admin-prod-test@nusachain.id';
+        $_ENV['ADMIN_PASSWORD'] = 'SangatAman123!NusaChain';
+
+        try {
+            \Modules\AduanHarga\Models\AduanStatusHistory::query()->delete();
+            AduanHarga::query()->delete();
+            \Modules\Komoditas\Models\KomoditasHargaHistory::query()->delete();
+            KomoditasHarga::query()->delete();
+            KapalLogistik::query()->delete();
+            BeritaLaporan::query()->delete();
+            \App\Models\PeringatanKrisisLog::query()->delete();
+            User::query()->delete();
+
+            $this->seed(\Database\Seeders\ProductionAdminSeeder::class);
+            $this->assertSame(1, User::count());
+
+            $this->seed(\Database\Seeders\ShowcaseDataSeeder::class);
+            $this->seed(\Database\Seeders\ShowcaseDataSeeder::class);
+
+            $this->assertSame(1, User::count());
+            $this->assertSame(8, KapalLogistik::count());
+            $this->assertSame(9, KomoditasHarga::count());
+            $this->assertSame(6, AduanHarga::count());
+            $this->assertSame(5, BeritaLaporan::count());
+            $this->assertSame(3, \App\Models\PeringatanKrisisLog::count());
+            $this->assertSame(45, \Modules\Komoditas\Models\KomoditasHargaHistory::count());
+            $this->assertSame(10, \Modules\AduanHarga\Models\AduanStatusHistory::count());
+        } finally {
+            if ($prevEmail === false) {
+                putenv('ADMIN_EMAIL');
+                unset($_ENV['ADMIN_EMAIL']);
+            } else {
+                putenv("ADMIN_EMAIL={$prevEmail}");
+                $_ENV['ADMIN_EMAIL'] = $prevEmail;
+            }
+            if ($prevPass === false) {
+                putenv('ADMIN_PASSWORD');
+                unset($_ENV['ADMIN_PASSWORD']);
+            } else {
+                putenv("ADMIN_PASSWORD={$prevPass}");
+                $_ENV['ADMIN_PASSWORD'] = $prevPass;
+            }
+        }
+    }
 }

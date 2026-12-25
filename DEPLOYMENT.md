@@ -18,7 +18,7 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
    php artisan route:cache
    php artisan view:cache
    ```
-   > **Catatan:** `DatabaseSeeder` demo **diblokir** otomatis di `APP_ENV=production`. Gunakan hanya `ProductionAdminSeeder` untuk membuat akun admin pertama dari environment variables.
+   > **Catatan:** `DatabaseSeeder` demo **diblokir** otomatis di `APP_ENV=production`. Gunakan hanya `ProductionAdminSeeder` untuk membuat akun admin pertama dari environment variables. Jika membutuhkan data awal tampilan (kapal, komoditas, aduan contoh, berita, log EWS) **tanpa** membuat akun demo berpassword lemah, jalankan `php artisan db:seed --class=ShowcaseDataSeeder --force` setelah `ProductionAdminSeeder`.
 3. **Perilaku Harga Acuan & Privasi Tiket (terbaru sejak migrasi `2026_12_25_100001`):**
    - `ReferencePriceResolver` mencocokkan komoditas secara ketat berdasarkan `wilayah` + `nama_komoditas` + `satuan` + periode berlaku (`tanggal_berlaku_acuan` s.d. `tanggal_berakhir_acuan`). Nilai `het_acuan` dari klien **selalu diabaikan**. Bila tidak tersedia/ambigu, `het_acuan` disimpan `NULL` dengan status `Belum Tersedia` / `Ambigu` tanpa kesimpulan pelanggaran otomatis.
    - Flutter membuat rahasia acak 32 byte per draf dan menyimpannya sebelum POST pertama. Kirim ulang isi laporan, ID, foto dan header `X-Submission-Proof` yang sama jika respons terputus. Backend memeriksa kecocokan isi dan hash token sebelum memulihkan akses. Tanpa bukti yang benar, respons duplikat hanya berisi data publik. Laporan lama yang sudah masuk tanpa bukti ini tidak bisa dipulihkan otomatis bila token pertama hilang.

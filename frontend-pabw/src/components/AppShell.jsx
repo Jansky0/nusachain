@@ -3,8 +3,8 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { getInitials, roleLabel } from "../utils/format";
+import { BrandMark } from "./BrandMark";
 import {
-  AnchorIcon,
   ChevronRightIcon,
   FileTextIcon,
   InboxAlertIcon,
@@ -118,7 +118,7 @@ function ExpandedSidebarContent({
     <div className="flex flex-col h-full">
       <div className="h-14 px-3.5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
         <Link to="/" onClick={onNavigate} className="flex items-center gap-2.5 min-w-0">
-          <AnchorIcon className="w-4.5 h-4.5 text-sky-300 shrink-0" />
+          <BrandMark className="w-7 h-7 shrink-0" surface="dark" />
           <div className="leading-tight min-w-0">
             <div className="text-sm font-semibold text-white tracking-tight truncate">
               NusaChain
@@ -370,7 +370,7 @@ function RailSidebarContent({
           aria-label="Perlebar sidebar"
           className="group w-10 h-10 rounded-md flex items-center justify-center text-sky-300 hover:bg-white/10 transition-colors cursor-pointer"
         >
-          <AnchorIcon className="w-4.5 h-4.5 group-hover:hidden" />
+          <BrandMark className="w-7 h-7 group-hover:hidden" surface="dark" />
           <ChevronRightIcon className="w-4.5 h-4.5 hidden group-hover:block text-white" />
         </button>
       </div>
@@ -677,7 +677,7 @@ export default function AppShell({ children }) {
                 to="/"
                 className="hidden lg:inline-flex items-center gap-2 pr-2.5 mr-0.5 border-r border-slate-200 shrink-0"
               >
-                <AnchorIcon className="w-4 h-4 text-[#0c233c]" />
+                <BrandMark className="w-6 h-6" surface="light" roundedClass="rounded-[5px]" />
                 <span className="text-sm font-semibold text-slate-900 tracking-tight">
                   NusaChain
                 </span>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { AnchorIcon } from "../components/Icons";
+import { BrandMark } from "../components/BrandMark";
 
 const DEMO_OFFICERS = [
   { label: "Logistik", email: "logistik@nusachain.id", password: "password" },
@@ -59,8 +59,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen grid lg:grid-cols-12 bg-[#f6f8fa]">
       <div className="hidden lg:flex lg:col-span-5 bg-[#0c233c] text-white p-10 flex-col justify-between">
-        <div className="flex items-center gap-2.5">
-          <AnchorIcon className="w-5 h-5 text-sky-300" />
+        <div className="flex items-center gap-3">
+          <BrandMark className="w-8 h-8" surface="dark" roundedClass="rounded-lg" />
           <span className="text-base font-semibold tracking-tight">
             NusaChain
           </span>
@@ -90,8 +90,8 @@ export default function LoginPage() {
 
       <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm nc-card p-6 sm:p-7">
-          <div className="lg:hidden flex items-center gap-2 mb-5 pb-4 border-b border-slate-100">
-            <AnchorIcon className="w-4.5 h-4.5 text-[#0c233c]" />
+          <div className="lg:hidden flex items-center gap-2.5 mb-5 pb-4 border-b border-slate-100">
+            <BrandMark className="w-7 h-7" surface="light" />
             <span className="text-sm font-semibold text-slate-900">
               NusaChain Command Center
             </span>
