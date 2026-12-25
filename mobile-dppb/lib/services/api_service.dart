@@ -189,7 +189,7 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshAll({String? kawasan}) async {
+  Future<void> refreshAll({String? kawasan, bool retryNow = false}) async {
     if (kawasan != null) {
       final normalized = kawasan.trim();
       activeKawasan =
@@ -220,7 +220,7 @@ class ApiService extends ChangeNotifier {
 
       if (loaded) {
         if (pendingQueue.isNotEmpty) {
-          await syncPendingAduans();
+          await syncPendingAduans(forceManual: retryNow);
         }
         if (savedTickets.isNotEmpty) {
           await refreshSavedTickets();
@@ -787,10 +787,9 @@ class ApiService extends ChangeNotifier {
         if (_cancelledDuringSync.contains(item.clientSubmissionId)) {
           continue;
         }
-        if (!forceManual &&
-            (item.status == 'Perlu Perbaikan' ||
+        if (item.status == 'Perlu Perbaikan' ||
                 item.status == 'Konflik ID' ||
-                item.status == 'Foto Hilang')) {
+                item.status == 'Foto Hilang') {
           continue;
         }
         if (!forceManual && item.retryCount >= _retryBackoffs.length) {

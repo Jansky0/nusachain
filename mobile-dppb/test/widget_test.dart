@@ -489,6 +489,32 @@ void main() {
     expect(find.text('Info Pangan Hari Ini'), findsOneWidget);
   });
 
+  testWidgets('Queue and saved ticket actions fit a narrow screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = makeApi();
+    api.pendingQueue = [
+      const OfflineAduanItem(clientSubmissionId: 'local',
+        payload: {'nama_komoditas': 'Minyak Goreng Kita'},
+        status: 'Menunggu Konfirmasi', createdAtIso: '2026-01-01'),
+    ];
+    api.savedTickets = [
+      const SavedTicket(kodeTiket: '#NC-0123', trackingToken: 'synthetic',
+        wilayah: 'Alor', namaKomoditas: 'Beras Medium', lokasiPasar: 'Pasar Uji',
+        hargaDilaporkan: 16000, statusVerifikasi: 'Menunggu Verifikasi',
+        updatedAtIso: '2026-01-01'),
+    ];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: LaporPage(api: api, onGoHome: () {}),
+    )));
+    for (final label in ['Kirim Ulang', 'Perbarui Status', '#NC-0123']) {
+      await tester.scrollUntilVisible(find.text(label), 180, scrollable: find.byType(Scrollable).first);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('LaporPage renders nullable reference price cleanly at 360x640 (1.6x text) and 412x915 (1.0x text)',
       (WidgetTester tester) async {
     for (final cfg in [

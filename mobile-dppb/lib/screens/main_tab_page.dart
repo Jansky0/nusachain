@@ -347,7 +347,8 @@ class _MainTabPageState extends State<MainTabPage> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = [
+    final compact = MediaQuery.sizeOf(context).width < 400;
+    final titles = compact ? ['NusaChain', 'Kapal', 'Harga', 'Berita', 'Lapor Harga'] : [
       'NusaChain',
       'Jadwal & Status Kapal',
       'Pantau Harga & HET',
@@ -397,8 +398,10 @@ class _MainTabPageState extends State<MainTabPage> {
       appBar: AppBar(
         title: Row(
           children: [
-            const NusaChainLogo(size: 32, showShadow: false),
-            const SizedBox(width: 10),
+            if (!compact) ...[
+              const NusaChainLogo(size: 32, showShadow: false),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,7 +514,7 @@ class _MainTabPageState extends State<MainTabPage> {
                   TextButton(
                     onPressed: _api.isLoading || _api.isSyncingQueue
                         ? null
-                        : () => _api.refreshAll(),
+                        : () => _api.refreshAll(retryNow: true),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       minimumSize: Size.zero,

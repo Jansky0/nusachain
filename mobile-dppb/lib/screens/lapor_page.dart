@@ -215,14 +215,14 @@ class _LaporPageState extends State<LaporPage> {
     _keteranganController.clear();
 
     final sentToServer = result.sent;
-    final ticketCode = result.kodeTiket ??
-        (sentToServer ? 'Terkonfirmasi Server' : 'Tersimpan di perangkat');
+    final ticketCode = result.kodeTiket;
     final isConflictOrValidation =
         result.outcome == 'conflict' || result.outcome == 'validation_rejected';
 
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -263,7 +263,7 @@ class _LaporPageState extends State<LaporPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Kode Tiket: $ticketCode',
+              ticketCode == null ? 'Kode tiket akan muncul setelah konfirmasi server.' : 'Kode Tiket: $ticketCode',
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -628,11 +628,14 @@ class _LaporPageState extends State<LaporPage> {
           ),
           const SizedBox(height: 20),
           if (widget.api.pendingQueue.isNotEmpty) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
-                  'Antrean Belum Terkirim (${widget.api.pendingQueue.length})',
+                  'Antrean (${widget.api.pendingQueue.length})',
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
                 TextButton.icon(
@@ -655,8 +658,11 @@ class _LaporPageState extends State<LaporPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
                           Text(
                             item.payload['nama_komoditas']?.toString() ?? 'Laporan Harga',
@@ -759,8 +765,11 @@ class _LaporPageState extends State<LaporPage> {
             const SizedBox(height: 12),
           ],
           if (widget.api.savedTickets.isNotEmpty) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
                   'Tiket Saya (${widget.api.savedTickets.length})',
@@ -782,8 +791,11 @@ class _LaporPageState extends State<LaporPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
                           Text(
                             ticket.kodeTiket,
