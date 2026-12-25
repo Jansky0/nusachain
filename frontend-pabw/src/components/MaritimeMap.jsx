@@ -470,7 +470,7 @@ export default function MaritimeMap({
           </div>
         </div>
 
-        <aside className="lg:col-span-4 xl:col-span-3 border-t lg:border-t-0 lg:border-l border-[#e5e9ef] bg-white flex flex-col max-h-[300px] lg:h-[468px]">
+        <aside className="lg:col-span-4 xl:col-span-3 border-t lg:border-t-0 lg:border-l border-slate-300 bg-white flex flex-col max-h-[320px] lg:max-h-none lg:h-[468px]">
           <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between text-xs shrink-0">
             <span className="font-medium text-slate-700">Armada Aktif</span>
             <span className="text-slate-500 tabular-nums">
