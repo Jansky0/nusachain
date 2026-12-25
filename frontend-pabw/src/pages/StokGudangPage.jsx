@@ -146,7 +146,7 @@ export default function StokGudangPage() {
         )}
       </div>
 
-      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-300">
         <div className="px-5 py-3.5">
           <div className="text-xs text-slate-500">Total volume stok</div>
           <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
@@ -259,7 +259,7 @@ export default function StokGudangPage() {
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
                   <td
@@ -395,7 +395,7 @@ export default function StokGudangPage() {
                 <th className="px-4 py-2.5">Penerima &amp; waktu</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200">
               {receipts.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-6 text-center text-slate-500">

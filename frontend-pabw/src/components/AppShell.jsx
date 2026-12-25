@@ -583,7 +583,7 @@ export default function AppShell({ children }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8fa] text-slate-900">
+    <div className="min-h-screen bg-[#eaeff5] text-slate-900">
       {/* Desktop Fixed Sidebar (expanded / rail / closed) */}
       {sidebarMode !== "closed" && (
         <aside
@@ -640,7 +640,7 @@ export default function AppShell({ children }) {
       <div
         className={`min-h-screen flex flex-col transition-[padding] duration-200 ease-out print-main ${mainPaddingClass}`}
       >
-        <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#dfe4ea] px-4 sm:px-6 flex items-center justify-between gap-4 no-print">
+        <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#b8c4d4] shadow-[0_1px_3px_rgba(15,23,42,0.07)] px-4 sm:px-6 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Mobile drawer toggle */}
             <button

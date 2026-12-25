@@ -262,7 +262,7 @@ export default function CommandCenterPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex bg-slate-200/75 p-0.5 rounded-lg border border-slate-200 text-xs">
+          <div className="inline-flex bg-slate-200/90 p-1 rounded-lg border border-slate-300 shadow-inner text-xs">
             {SCOPE_TABS.map((tab) => {
               const active = kawasan === tab.value;
               return (
@@ -272,7 +272,7 @@ export default function CommandCenterPage() {
                   onClick={() => handleKawasanChange(tab.value)}
                   className={`px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
                     active
-                      ? "bg-white text-slate-950 shadow-2xs"
+                      ? "bg-white text-slate-950 shadow-sm ring-1 ring-slate-300/80"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -332,7 +332,7 @@ export default function CommandCenterPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 tabular-nums">
+              <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-200 tabular-nums">
                 <div>
                   <div className="text-[11px] text-slate-500">Armada</div>
                   <div className="font-display text-lg font-bold text-slate-950 mt-0.5">
@@ -377,10 +377,10 @@ export default function CommandCenterPage() {
       {/* Restrained Inline EWS Callout */}
       {(isSiaga || isWaspada) && (
         <div
-          className={`rounded-lg border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
+          className={`rounded-lg border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs ${
             isSiaga
-              ? "bg-red-50/75 border-red-200 text-slate-800"
-              : "bg-amber-50/75 border-amber-200 text-slate-800"
+              ? "bg-red-50 border-red-300 text-slate-800"
+              : "bg-amber-50 border-amber-300 text-slate-800"
           }`}
         >
           <div className="flex items-start sm:items-center gap-2.5">
@@ -410,7 +410,7 @@ export default function CommandCenterPage() {
       )}
 
       {/* Unified Hairline 4-KPI Strip */}
-      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-300">
         <div className="px-5 py-4">
           <div className="text-xs font-medium text-slate-500">
             Ketahanan stok terendah
@@ -505,7 +505,7 @@ export default function CommandCenterPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 text-[11px] font-medium text-slate-500 border-b border-slate-200">
+              <thead className="bg-slate-100/80 text-[11px] font-semibold text-slate-600 border-b border-slate-300">
                 <tr>
                   <th className="px-4 py-2.5">Wilayah</th>
                   <th className="px-4 py-2.5">Prioritas</th>
@@ -515,7 +515,7 @@ export default function CommandCenterPage() {
                   <th className="px-4 py-2.5">Disparitas Maks</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {overview.wilayah_prioritas.slice(0, 6).map((item) => {
                   const dotClass =
                     item.level === "Siaga 1"
@@ -620,7 +620,7 @@ export default function CommandCenterPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 text-[11px] font-medium text-slate-500 border-b border-slate-200">
+              <thead className="bg-slate-100/80 text-[11px] font-semibold text-slate-600 border-b border-slate-300">
                 <tr>
                   <th className="px-3 py-2.5">Tiket</th>
                   <th className="px-3 py-2.5 min-w-[150px]">Pasar &amp; wilayah</th>
@@ -630,7 +630,7 @@ export default function CommandCenterPage() {
                   <th className="px-3 py-2.5 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {aduans.length === 0 ? (
                   <tr>
                     <td
@@ -695,7 +695,7 @@ export default function CommandCenterPage() {
               {overview?.recent_ews_logs?.length ?? 0} catatan
             </span>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-200">
             {(overview?.recent_ews_logs || []).length === 0 ? (
               <div className="p-6 text-xs text-slate-500 text-center">
                 Belum ada catatan keputusan untuk kawasan ini.

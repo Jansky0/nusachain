@@ -57,7 +57,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 bg-[#f6f8fa]">
+    <div className="min-h-screen grid lg:grid-cols-12 bg-[#eaeff5]">
       <div className="hidden lg:flex lg:col-span-5 bg-[#0c233c] text-white p-10 flex-col justify-between">
         <div className="flex items-center gap-3">
           <BrandMark className="w-8 h-8" surface="dark" roundedClass="rounded-lg" />
@@ -90,7 +90,7 @@ export default function LoginPage() {
 
       <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm nc-card p-6 sm:p-7">
-          <div className="lg:hidden flex items-center gap-2.5 mb-5 pb-4 border-b border-slate-100">
+          <div className="lg:hidden flex items-center gap-2.5 mb-5 pb-4 border-b border-slate-200">
             <BrandMark className="w-7 h-7" surface="light" />
             <span className="text-sm font-semibold text-slate-900">
               NusaChain Command Center
@@ -159,7 +159,7 @@ export default function LoginPage() {
           </form>
 
           {import.meta.env.DEV && (
-            <div className="mt-6 pt-4 border-t border-slate-100">
+            <div className="mt-6 pt-4 border-t border-slate-200">
               <div className="text-xs text-slate-500 mb-2">
                 Isi cepat akun demo development
               </div>

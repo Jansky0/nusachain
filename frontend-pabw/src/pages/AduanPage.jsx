@@ -124,7 +124,7 @@ export default function AduanPage() {
         )}
       </div>
 
-      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-300">
         <div className="px-5 py-3.5">
           <div className="text-xs text-slate-500">Total tiket masuk</div>
           <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
@@ -236,7 +236,7 @@ export default function AduanPage() {
                 <th className="px-4 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
                   <td
