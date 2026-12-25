@@ -22,7 +22,7 @@
 - **APK Release (`51 MB`):** `mobile-dppb/build/app/outputs/flutter-apk/app-release.apk` (`API_BASE_URL=https://nusachain.sikc.my.id/api/v1`, `SHA-256: 5719c8b83cded8b985ff672c0ccf417bf7b551133b019b70cd7ae4be0a33a903`).
 - **AAB Release (`52 MB`):** `mobile-dppb/build/app/outputs/bundle/release/app-release.aab` (`SHA-256: af9bb33ed04b432b58ea57fb5b9d6655aeee6aa7cbb47f56f6e8f8d3d9ba1c0a`).
 - **Verifikasi Signature:** `apksigner verify` → **Verifies (APK Signature Scheme v2: true, `CN=NusaChain, OU=PABW-DPPB, O=Telkom University`)**; `jarsigner -verify` → `jar verified`.
-- **HP Fisik (`2201116SG` / `7ea7dcaaabe4`, Android 13, API 33):** terdeteksi oleh `adb` & `flutter devices`; `adb install -r` berhenti pada `INSTALL_FAILED_UPDATE_INCOMPATIBLE` karena masih terpasang build debug lama (menunggu konfirmasi pemilik sebelum `adb uninstall` dan uji manual kamera/offline).
+- **HP Fisik (`2201116SG` / `7ea7dcaaabe4`, Android 13, API 33, ARM64):** versi debug lama di-uninstall atas izin pemilik, lalu `app-release.apk` berhasil dipasang (`Success`, `versionCode=1 minSdk=24 targetSdk=36 versionName=1.0.0`, APK Signature Scheme v2, tanpa flag debuggable). Cold launch berhasil (`Status: ok`, `TotalTime: 2639 ms`), zero `FATAL EXCEPTION` / Dart error di `adb logcat`, dan UI onboarding/beranda tampil normal. *(Pengujian interaksi manual kamera & mode pesawat tetap direkomendasikan lewat `deploy/mobile-physical-device-checklist.md`.)*
 
 ## Verifikasi GitHub Actions CI (`51726113915` & `51721399259`)
 
@@ -89,8 +89,8 @@ Seluruh **4/4 job** lulus pada [run `51726113915`](https://github.com/Jansky0/nu
 |---|---|---|---|---|
 | Laravel | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO (LIVE)** | Jadwalkan cron harian `deploy/backup-nusachain.sh` & uji restore operasional berkala |
 | React | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO (LIVE)** | Same-origin HTTPS aktif & SPA fallback terverifikasi |
-| Flutter | **GO (APK/AAB resmi)** | **GO** (setelah CI hijau) | **NO-GO (uji HP fisik)** | Konfirmasi uninstall build debug lama di `2201116SG`, pasang `app-release.apk`, & jalankan checklist fisik (`deploy/mobile-physical-device-checklist.md`) |
-| Sistem Keseluruhan | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO bersyarat (menunggu uji HP fisik)** | Uji kamera, mode pesawat, & jaringan seluler di `2201116SG` |
+| Flutter | **GO (APK/AAB resmi)** | **GO** (setelah CI hijau) | **GO bersyarat (rilis terpasang di `2201116SG`)** | Jalankan uji manual kamera & mode pesawat fisik sesuai `deploy/mobile-physical-device-checklist.md` |
+| Sistem Keseluruhan | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO bersyarat** | Jadwalkan cron backup harian VPS + uji manual kamera/offline HP fisik |
 
 ## Riwayat sebelum perbaikan
 
