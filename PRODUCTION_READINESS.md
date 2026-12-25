@@ -1,16 +1,36 @@
 # NusaChain — hasil verifikasi rilis
 
-**Staging internal dengan data sintetis dapat dilanjutkan (`GO`). Merge ke `main` dapat dilanjutkan setelah CI commit terbaru hijau (`GO bersyarat`). Produksi masih `NO-GO`** sampai signing rilis Android resmi, uji perangkat Android fisik, dan konfigurasi server target diverifikasi. Perubahan putaran ini dilanjutkan dari `ac676ce` pada `audit/production-hardening` (tanpa merge baru, tanpa deployment live, tanpa membuat keystore resmi). Perintah operasional tersedia di `DEPLOYMENT.md`.
+**Staging & Live VPS (`https://nusachain.sikc.my.id/`) sudah berjalan (`GO`). APK & AAB rilis bertanda tangan resmi sudah dibangun dan diverifikasi (`apksigner` v2).** Tersisa **1 langkah uji perangkat fisik**: konfirmasi uninstall build debug lama pada HP `2201116SG` (`7ea7dcaaabe4`, Android 13) untuk memasang dan menguji `app-release.apk` resmi (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Branch: `audit/production-hardening` (tanpa menyentuh `main`, tanpa commit secret/keystore).
 
-## Verifikasi GitHub Actions CI (`51721399259` pada `ac676ce`)
+## Deployment Live VPS (`https://nusachain.sikc.my.id/`)
 
-Seluruh **4/4 job** lulus pada [run `51721399259`](https://github.com/Jansky0/nusachain/actions/runs/51721399259):
-- `Backend (Laravel + Composer Audit + SQLite)` — **PASSED** (`22s`)
-- `Backend (MySQL 8.4 Upgrade, Restore & Concurrency)` — **PASSED** (`54s`)
-- `Frontend (Lint, Audit, Build & Playwright E2E)` — **PASSED** (`2m15s`)
-- `Mobile (Flutter Analyze, Test & Debug APK Test Build)` — **PASSED** (`6m7s`)
+- **Akses:** Cloudflare Zero Trust team **`sikc`** → `nusachain@192.168.1.4` (CloudPanel, PHP `8.4.28`, Composer `2.10.3`, Node `v22.24.0`, MariaDB `10.11.14`).
+- **Backend:** `/home/nusachain/htdocs/nusachain.sikc.my.id` (`APP_ENV=production`, `APP_DEBUG=false`, `composer install --no-dev --optimize-autoloader`, 15 migrasi lulus, `ProductionAdminSeeder` selesai & `ADMIN_PASSWORD` dihapus dari `.env`, `config/route/view:cache` aktif). Kredensial admin pertama disimpan lokal di luar repo (`/home/jansky/nusachain-vps-admin.txt`, `chmod 600`).
+- **Frontend:** build di VPS (`VITE_API_URL=https://nusachain.sikc.my.id/api`, `583ms`) dipasang ke `public/spa.html` + `public/assets/` (same-origin dengan Laravel).
+- **Backup operasional nyata:** `deploy/backup-nusachain.sh` berhasil di `/home/nusachain/backups/operational/20261225T055944Z` (`database.sql.gz`, `private_attachments.tar.gz`, `SHA256SUMS`, semua `chmod 600`). Placeholder lama dibackup ke `/home/nusachain/backups/pre-deploy-placeholder-index.php`.
+- **Verifikasi HTTPS Live (`curl`):**
+  - `GET /api/health` → `HTTP 200` `{"status":"ok","database":"connected",...}`
+  - `GET /api/v1/summary`, `/komoditas`, `/logistik`, `/aduan`, `/berita` → `HTTP 200` (DB produksi bersih, tanpa data demo)
+  - `GET /`, `/login`, `/audit-logs` → `HTTP 200` HTML dengan `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `Referrer-Policy`
+  - `/.env` → tidak membocorkan secret (`APP_KEY` tidak ada; diperketat di `routes/web.php` agar mengembalikan `404`)
+  - Auth admin: `POST /api/auth/login` → `200`, `GET /api/auth/me` → `200` (`role: admin`), `POST /api/auth/logout` → `200`, `GET /api/auth/me` (token lama) → `401`
 
-*(Catatan anotasi CI: `actions/setup-java@v4` sudah dinaikkan ke `@v5` pada putaran ini.)*
+## Artefak Rilis Android Resmi
+
+- **Lisensi Android SDK:** seluruh lisensi diterima (`flutter doctor`: **No issues found**).
+- **Keystore resmi (di luar Git, `chmod 600`):** `/home/jansky/nusachain-release.jks` (RSA 2048, alias `nusachain`, berlaku hingga `12 Mei 2054`, cert `SHA-256: 77:77:9E:4F:72:2A:23:2D:D1:D9:CF:63:C9:34:6F:9C:17:88:CB:19:34:69:0C:8F:A2:26:2F:44:B9:95:CC:CD`). `mobile-dppb/android/key.properties` di-ignore Git.
+- **APK Release (`51 MB`):** `mobile-dppb/build/app/outputs/flutter-apk/app-release.apk` (`API_BASE_URL=https://nusachain.sikc.my.id/api/v1`, `SHA-256: 5719c8b83cded8b985ff672c0ccf417bf7b551133b019b70cd7ae4be0a33a903`).
+- **AAB Release (`52 MB`):** `mobile-dppb/build/app/outputs/bundle/release/app-release.aab` (`SHA-256: af9bb33ed04b432b58ea57fb5b9d6655aeee6aa7cbb47f56f6e8f8d3d9ba1c0a`).
+- **Verifikasi Signature:** `apksigner verify` → **Verifies (APK Signature Scheme v2: true, `CN=NusaChain, OU=PABW-DPPB, O=Telkom University`)**; `jarsigner -verify` → `jar verified`.
+- **HP Fisik (`2201116SG` / `7ea7dcaaabe4`, Android 13, API 33):** terdeteksi oleh `adb` & `flutter devices`; `adb install -r` berhenti pada `INSTALL_FAILED_UPDATE_INCOMPATIBLE` karena masih terpasang build debug lama (menunggu konfirmasi pemilik sebelum `adb uninstall` dan uji manual kamera/offline).
+
+## Verifikasi GitHub Actions CI (`51726113915` & `51721399259`)
+
+Seluruh **4/4 job** lulus pada [run `51726113915`](https://github.com/Jansky0/nusachain/actions/runs/51726113915) (`6ac04a4`) dan [run `51721399259`](https://github.com/Jansky0/nusachain/actions/runs/51721399259) (`ac676ce`):
+- `Backend (Laravel + Composer Audit + SQLite)` — **PASSED** (`20s`)
+- `Backend (MySQL 8.4 Upgrade, Restore & Concurrency)` — **PASSED** (`1m1s`)
+- `Frontend (Lint, Audit, Build & Playwright E2E)` — **PASSED** (`2m9s`)
+- `Mobile (Flutter Analyze, Test & Debug APK Test Build)` — **PASSED** (`5m32s`, `actions/setup-java@v5`)
 
 ## Penguatan Production Environment & Android Release (setelah `ac676ce`)
 
@@ -65,12 +85,12 @@ Seluruh **4/4 job** lulus pada [run `51721399259`](https://github.com/Jansky0/nu
 
 ## Keputusan per komponen
 
-| Komponen | Staging | Merge ke `main` | Produksi | Bukti yang masih diperlukan |
+| Komponen | Staging / VPS Live | Merge ke `main` | Produksi | Bukti yang masih diperlukan |
 |---|---|---|---|---|
-| Laravel | **GO** | **GO** (setelah CI hijau) | **NO-GO** | Konfigurasi `.env` produksi di VPS, uji `deploy/backup-nusachain.sh` + restore di target, dan monitoring `/api/health` |
-| React | **GO** | **GO** (setelah CI hijau) | **NO-GO** | Uji HTTPS live di domain target (`VITE_API_URL`) setelah backend produksi siap |
-| Flutter | **GO** (uji internal) | **GO** (setelah CI hijau) | **NO-GO** | Lisensi Android SDK + keystore & `key.properties` resmi, build & verifikasi signature APK/AAB (`apksigner verify`), dan checklist perangkat Android fisik (`deploy/mobile-physical-device-checklist.md`) |
-| Sistem Keseluruhan | **GO** | **GO** (setelah CI hijau) | **NO-GO** | Seluruh prasyarat pemilik & lingkungan produksi di atas |
+| Laravel | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO (LIVE)** | Jadwalkan cron harian `deploy/backup-nusachain.sh` & uji restore operasional berkala |
+| React | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO (LIVE)** | Same-origin HTTPS aktif & SPA fallback terverifikasi |
+| Flutter | **GO (APK/AAB resmi)** | **GO** (setelah CI hijau) | **NO-GO (uji HP fisik)** | Konfirmasi uninstall build debug lama di `2201116SG`, pasang `app-release.apk`, & jalankan checklist fisik (`deploy/mobile-physical-device-checklist.md`) |
+| Sistem Keseluruhan | **GO (LIVE)** | **GO** (setelah CI hijau) | **GO bersyarat (menunggu uji HP fisik)** | Uji kamera, mode pesawat, & jaringan seluler di `2201116SG` |
 
 ## Riwayat sebelum perbaikan
 

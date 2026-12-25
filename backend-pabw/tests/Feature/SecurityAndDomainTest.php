@@ -334,6 +334,9 @@ class SecurityAndDomainTest extends TestCase
 
             $this->getJson('/api/endpoint-tidak-ada')
                 ->assertStatus(404);
+
+            $this->get('/.env')
+                ->assertStatus(404);
         } finally {
             if (! $hadSpa && is_file($spaPath)) {
                 unlink($spaPath);

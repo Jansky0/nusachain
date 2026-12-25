@@ -36,4 +36,4 @@ $serveSpaOrJson = function (Request $request) {
 Route::get('/', $serveSpaOrJson);
 
 Route::get('/{any}', $serveSpaOrJson)
-    ->where('any', '^(?!api(?:/|$)|up$).+$');
+    ->where('any', '^(?!api(?:/|$)|up$|storage(?:/|$)|vendor(?:/|$)|\.).+$');
