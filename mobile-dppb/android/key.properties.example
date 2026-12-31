@@ -1,0 +1,6 @@
+# Salin menjadi mobile-dppb/android/key.properties (JANGAN pernah commit ke Git).
+# Simpan file keystore (.jks) di luar repository dengan permission 600.
+storePassword=CHANGE_ME_STRONG_STORE_PASSWORD
+keyPassword=CHANGE_ME_STRONG_KEY_PASSWORD
+keyAlias=nusachain
+storeFile=/path/aman/di-luar-repo/nusachain-release.jks

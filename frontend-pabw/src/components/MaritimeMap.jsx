@@ -16,33 +16,35 @@ const BASEMAPS = {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 18,
+      referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
-  voyager: {
-    label: "CARTO Voyager",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+  ocean: {
+    label: "Maritim & Laut (Esri)",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",
     options: {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 18,
+      attribution: "Tiles &copy; Esri &mdash; GEBCO, NOAA, National Geographic",
+      maxZoom: 13,
+      referrerPolicy: "strict-origin-when-cross-origin",
+    },
+  },
+  street: {
+    label: "Peta Jalan (Esri)",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    options: {
+      attribution: "Tiles &copy; Esri",
+      maxZoom: 17,
+      referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
   satellite: {
-    label: "Satelit Esri",
+    label: "Satelit (Esri)",
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     options: {
       attribution:
         "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
       maxZoom: 17,
-    },
-  },
-  dark: {
-    label: "Gelap",
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    options: {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 18,
+      referrerPolicy: "strict-origin-when-cross-origin",
     },
   },
 };
@@ -468,15 +470,15 @@ export default function MaritimeMap({
           </div>
         </div>
 
-        <aside className="lg:col-span-4 xl:col-span-3 border-t lg:border-t-0 lg:border-l border-[#e5e9ef] bg-white flex flex-col max-h-[300px] lg:h-[468px]">
-          <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between text-xs shrink-0">
+        <aside className="lg:col-span-4 xl:col-span-3 border-t lg:border-t-0 lg:border-l border-slate-300 bg-white flex flex-col max-h-[320px] lg:max-h-none lg:h-[468px]">
+          <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between text-xs shrink-0">
             <span className="font-medium text-slate-700">Armada Aktif</span>
             <span className="text-slate-500 tabular-nums">
               {kapals.length} kapal
             </span>
           </div>
 
-          <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
+          <div className="divide-y divide-slate-200 overflow-y-auto flex-1">
             {kapals.length === 0 ? (
               <div className="p-4 text-xs text-slate-500 text-center">
                 Tidak ada armada di kawasan ini.

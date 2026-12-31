@@ -138,7 +138,7 @@ export default function AuditLogsPage() {
                 <th className="px-4 py-2.5">Detail Aman</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-slate-500">

@@ -419,7 +419,7 @@ export default function AduanDetailPage() {
                 {histories.length} catatan
               </span>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-200">
               {histories.length === 0 ? (
                 <div className="p-5 text-xs text-slate-500 text-center">
                   Belum ada riwayat status tercatat.

@@ -166,8 +166,8 @@ export function PriceHetAxisChart({ items = [] }) {
                 {[0, 1, 2, 3].map((i) => (
                   <div
                     key={i}
-                    className={`border-l border-dashed border-slate-200 ${
-                      i === 3 ? "border-r border-dashed border-slate-200" : ""
+                    className={`border-l border-dashed border-slate-300 ${
+                      i === 3 ? "border-r border-dashed border-slate-300" : ""
                     }`}
                   />
                 ))}

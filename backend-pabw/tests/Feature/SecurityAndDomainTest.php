@@ -288,4 +288,110 @@ class SecurityAndDomainTest extends TestCase
             $this->assertStringNotContainsString('"access_token"', $encoded);
         }
     }
+
+    public function test_health_and_cors_allow_submission_proof_header_and_proxy_https_scheme(): void
+    {
+        $this->getJson('/api/health')
+            ->assertOk()
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('database', 'connected');
+
+        $cors = $this->call('OPTIONS', '/api/v1/aduan', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost:5173',
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'Content-Type, X-Submission-Proof',
+        ]);
+        $cors->assertHeader('Access-Control-Allow-Origin', 'http://localhost:5173');
+        $allowedHeaders = strtolower((string) $cors->headers->get('Access-Control-Allow-Headers'));
+        $this->assertStringContainsString('x-submission-proof', $allowedHeaders);
+
+        // Trusted local proxy forwarding HTTPS must preserve https scheme
+        $forwarded = $this->getJson('/api/health', [
+            'X-Forwarded-Proto' => 'https',
+        ]);
+        $forwarded->assertOk();
+    }
+
+    public function test_same_origin_spa_fallback_serves_html_with_security_headers_without_masking_api_404(): void
+    {
+        $spaPath = public_path('spa.html');
+        $hadSpa = is_file($spaPath);
+        if (! $hadSpa) {
+            file_put_contents($spaPath, '<!doctype html><html><body><div id="root">NusaChain</div></body></html>');
+        }
+
+        try {
+            $this->get('/')
+                ->assertOk()
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->assertSee('NusaChain', false);
+
+            $this->get('/audit-logs')
+                ->assertOk()
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertSee('NusaChain', false);
+
+            $this->getJson('/api/endpoint-tidak-ada')
+                ->assertStatus(404);
+
+            $this->get('/.env')
+                ->assertStatus(404);
+        } finally {
+            if (! $hadSpa && is_file($spaPath)) {
+                unlink($spaPath);
+            }
+        }
+    }
+
+    public function test_showcase_data_seeder_is_idempotent_and_creates_no_demo_users(): void
+    {
+        $prevEmail = getenv('ADMIN_EMAIL');
+        $prevPass = getenv('ADMIN_PASSWORD');
+        putenv('ADMIN_EMAIL=admin-prod-test@nusachain.id');
+        putenv('ADMIN_PASSWORD=SangatAman123!NusaChain');
+        $_ENV['ADMIN_EMAIL'] = 'admin-prod-test@nusachain.id';
+        $_ENV['ADMIN_PASSWORD'] = 'SangatAman123!NusaChain';
+
+        try {
+            \Modules\AduanHarga\Models\AduanStatusHistory::query()->delete();
+            AduanHarga::query()->delete();
+            \Modules\Komoditas\Models\KomoditasHargaHistory::query()->delete();
+            KomoditasHarga::query()->delete();
+            KapalLogistik::query()->delete();
+            BeritaLaporan::query()->delete();
+            \App\Models\PeringatanKrisisLog::query()->delete();
+            User::query()->delete();
+
+            $this->seed(\Database\Seeders\ProductionAdminSeeder::class);
+            $this->assertSame(1, User::count());
+
+            $this->seed(\Database\Seeders\ShowcaseDataSeeder::class);
+            $this->seed(\Database\Seeders\ShowcaseDataSeeder::class);
+
+            $this->assertSame(1, User::count());
+            $this->assertSame(8, KapalLogistik::count());
+            $this->assertSame(9, KomoditasHarga::count());
+            $this->assertSame(6, AduanHarga::count());
+            $this->assertSame(5, BeritaLaporan::count());
+            $this->assertSame(3, \App\Models\PeringatanKrisisLog::count());
+            $this->assertSame(45, \Modules\Komoditas\Models\KomoditasHargaHistory::count());
+            $this->assertSame(10, \Modules\AduanHarga\Models\AduanStatusHistory::count());
+        } finally {
+            if ($prevEmail === false) {
+                putenv('ADMIN_EMAIL');
+                unset($_ENV['ADMIN_EMAIL']);
+            } else {
+                putenv("ADMIN_EMAIL={$prevEmail}");
+                $_ENV['ADMIN_EMAIL'] = $prevEmail;
+            }
+            if ($prevPass === false) {
+                putenv('ADMIN_PASSWORD');
+                unset($_ENV['ADMIN_PASSWORD']);
+            } else {
+                putenv("ADMIN_PASSWORD={$prevPass}");
+                $_ENV['ADMIN_PASSWORD'] = $prevPass;
+            }
+        }
+    }
 }

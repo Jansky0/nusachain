@@ -1,5 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#102a49"/>
-  <path d="M8 24V8l16 16V8" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="24" cy="8" r="3" fill="#36d6b2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="NusaChain">
+  <rect width="64" height="64" rx="14" fill="#0c233c"/>
+  <!-- Stylized ship bow -->
+  <path d="M32 11 L41 24 L32 19 L23 24 Z" fill="#ffffff"/>
+  <path d="M21 26 L31 20.5 L31 39 L26.5 36.5 Z" fill="#ffffff"/>
+  <path d="M43 26 L33 20.5 L33 39 L37.5 36.5 Z" fill="#ffffff"/>
+  <!-- Interlocking chain-wave ribbons -->
+  <path d="M12 33 C15 44 23 48 31 41 C37 35.5 43 35 49 39" fill="none" stroke="#38bdf8" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M52 33 C49 44 41 48 33 41 C27 35.5 21 35 15 39" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M21 48 C25.5 52 31.5 52 36 47" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" opacity="0.92"/>
+  <path d="M43 48 C38.5 52 32.5 52 28 47" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" opacity="0.92"/>
 </svg>

@@ -180,7 +180,7 @@ export default function BeritaPage() {
         )}
       </div>
 
-      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e9ef]">
+      <section className="nc-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-300">
         <div className="px-5 py-3.5">
           <div className="text-xs text-slate-500">Total rilis berita</div>
           <div className="font-display text-2xl font-bold text-slate-950 mt-1 tabular-nums">
@@ -475,7 +475,7 @@ export default function BeritaPage() {
           </div>
         </div>
 
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-200">
           {loading ? (
             <div className="p-10 text-sm text-slate-500 text-center">
               Memuat rilis berita...

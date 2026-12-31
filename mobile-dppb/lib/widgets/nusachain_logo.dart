@@ -13,48 +13,55 @@ class NusaChainLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = size * 0.28;
+    final radius = size * 0.24;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.primaryLight, AppTheme.primaryDark],
-        ),
+        color: const Color(0xFF0F253D),
         borderRadius: BorderRadius.circular(radius),
         boxShadow: showShadow
             ? [
                 BoxShadow(
-                  color: AppTheme.primary.withValues(alpha: 0.28),
-                  blurRadius: size * 0.28,
-                  offset: Offset(0, size * 0.1),
+                  color: AppTheme.primary.withValues(alpha: 0.26),
+                  blurRadius: size * 0.26,
+                  offset: Offset(0, size * 0.09),
                 ),
               ]
             : null,
       ),
-      child: CustomPaint(
-        painter: _NusaChainMarkPainter(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Image.asset(
+          'assets/images/nusachain_logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.high,
+          semanticLabel: 'Logo NusaChain',
+          errorBuilder: (_, _, _) => const CustomPaint(
+            painter: _NusaChainFallbackPainter(),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _NusaChainMarkPainter extends CustomPainter {
+class _NusaChainFallbackPainter extends CustomPainter {
+  const _NusaChainFallbackPainter();
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // Subtle outer compass ring
     final ringPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.28)
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.05;
     canvas.drawCircle(Offset(w * 0.5, h * 0.45), w * 0.29, ringPaint);
 
-    // Compass diamond needle (top-right / bottom-left)
     final needleTop = Path()
       ..moveTo(w * 0.5, h * 0.21)
       ..lineTo(w * 0.59, h * 0.45)
@@ -72,14 +79,12 @@ class _NusaChainMarkPainter extends CustomPainter {
       Paint()..color = const Color(0xFFBAE6FD),
     );
 
-    // Center hub dot
     canvas.drawCircle(
       Offset(w * 0.5, h * 0.45),
       w * 0.055,
       Paint()..color = AppTheme.primaryDark,
     );
 
-    // Clean maritime wave arc at bottom
     final wavePaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.92)
       ..style = PaintingStyle.stroke
