@@ -39,6 +39,7 @@ class _LogistikPageState extends State<LogistikPage> {
   Future<List<KapalLogistik>> _loadKapal() {
     return widget.api.fetchDaftarKapal(
       kawasan: widget.selectedRegion == 'Semua Wilayah' ? '' : widget.selectedRegion,
+      throwOnError: true,
     );
   }
 

@@ -312,6 +312,7 @@ class ApiService extends ChangeNotifier {
         ? '?kawasan=${Uri.encodeQueryComponent(filterKawasan)}'
         : '';
 
+    int? httpErrorStatus;
     try {
       final response = await _httpClient
           .get(
@@ -340,15 +341,19 @@ class ApiService extends ChangeNotifier {
         return list;
       }
 
-      if (throwOnError) {
-        throw Exception('Server mengembalikan kode ${response.statusCode}.');
-      }
       await _loadCacheFromDisk();
+      if (throwOnError && kapals.isEmpty) {
+        httpErrorStatus = response.statusCode;
+      }
     } catch (_) {
       await _loadCacheFromDisk();
       if (throwOnError && kapals.isEmpty) {
         throw Exception('Belum bisa mengambil data distribusi. Periksa koneksi internet Anda.');
       }
+    }
+
+    if (httpErrorStatus != null) {
+      throw Exception('Server mengembalikan kode $httpErrorStatus.');
     }
 
     if (filterKawasan == null) return kapals;
