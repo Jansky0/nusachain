@@ -2,12 +2,13 @@
 
 /**
  * Multi-process parallel concurrency verifier using real OS child processes (proc_open).
- * Works against MySQL (CI/staging) or an isolated SQLite file (local smoke verification).
+ * Works against MySQL/MariaDB (CI/staging) or an isolated SQLite file (local smoke verification).
  * Always clearly reports which DB driver was exercised.
  *
  * Usage:
  *   DB_CONNECTION=sqlite php scripts/verify_parallel_concurrency.php
  *   DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_USERNAME=nc_test php scripts/verify_parallel_concurrency.php
+ *   DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_USERNAME=nc_test php scripts/verify_parallel_concurrency.php
  */
 
 declare(strict_types=1);
@@ -22,7 +23,17 @@ if (($argv[1] ?? '') === '--worker') {
     $app = require $backendDir . '/bootstrap/app.php';
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
-    if (config('database.default') === 'sqlite') {
+    $expectedDriver = getenv('DB_CONNECTION') ?: 'sqlite';
+    $activeConn = \Illuminate\Support\Facades\DB::connection();
+    if (config('database.default') !== $expectedDriver) {
+        fwrite(STDERR, "Worker DB connection mismatch: expected {$expectedDriver}, got " . config('database.default') . "\n");
+        exit(2);
+    }
+    if ($expectedDriver === 'mariadb' && (! ($activeConn instanceof \Illuminate\Database\MariaDbConnection) || ! $activeConn->isMaria())) {
+        fwrite(STDERR, "Worker failed MariaDbConnection check.\n");
+        exit(2);
+    }
+    if ($expectedDriver === 'sqlite') {
         \Illuminate\Support\Facades\DB::statement('PRAGMA busy_timeout = 5000;');
     }
 
@@ -59,7 +70,7 @@ if ($driver === 'sqlite') {
     $dbDatabase = tempnam(sys_get_temp_dir(), 'nc_parallel_');
     if (! $dbDatabase) throw new RuntimeException('Unable to allocate test database');
     register_shutdown_function(static fn () => unlink($dbDatabase));
-} elseif ($driver === 'mysql' && getenv('DB_HOST') === '127.0.0.1' && getenv('DB_USERNAME') === 'nc_test') {
+} elseif (in_array($driver, ['mysql', 'mariadb'], true) && getenv('DB_HOST') === '127.0.0.1' && getenv('DB_USERNAME') === 'nc_test') {
     $dbDatabase = 'nctest_parallel_'.bin2hex(random_bytes(12));
     $socket = getenv('DB_SOCKET') ?: '';
     $dsn = $socket ? 'mysql:unix_socket='.$socket : 'mysql:host=127.0.0.1;port='.(int) (getenv('DB_PORT') ?: 3306);
@@ -67,9 +78,15 @@ if ($driver === 'sqlite') {
     $pdo->exec("CREATE DATABASE $dbDatabase CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     register_shutdown_function(static fn () => $pdo->exec("DROP DATABASE $dbDatabase"));
 } else {
-    throw new RuntimeException('Only temporary SQLite or local MySQL with nc_test is allowed.');
+    throw new RuntimeException('Only temporary SQLite or local MySQL/MariaDB with nc_test is allowed.');
 }
-foreach (['DB_URL' => '', 'DB_SOCKET' => getenv('DB_SOCKET') ?: '', 'APP_CONFIG_CACHE' => sys_get_temp_dir().'/nc_'.bin2hex(random_bytes(16)).'.php'] as $name => $value) {
+$configCachePath = sys_get_temp_dir().'/nc_'.bin2hex(random_bytes(16)).'.php';
+register_shutdown_function(static function () use ($configCachePath): void {
+    if (is_file($configCachePath)) {
+        unlink($configCachePath);
+    }
+});
+foreach (['DB_URL' => '', 'DB_SOCKET' => getenv('DB_SOCKET') ?: '', 'APP_CONFIG_CACHE' => $configCachePath] as $name => $value) {
     putenv("$name=$value");
     $_ENV[$name] = $value;
 }
@@ -95,8 +112,25 @@ use Modules\Komoditas\Models\KomoditasHarga;
 use Modules\Logistik\Models\KapalLogistik;
 use Modules\Logistik\Models\PenerimaanPasokan;
 
-if (config("database.connections.$driver.database") !== $dbDatabase || ! app()->environment('testing')) {
+if (config('database.default') !== $driver || config("database.connections.$driver.database") !== $dbDatabase || ! app()->environment('testing')) {
     throw new RuntimeException('Unexpected database configuration');
+}
+if ($driver === 'mariadb') {
+    $activeConn = \Illuminate\Support\Facades\DB::connection();
+    if (! ($activeConn instanceof \Illuminate\Database\MariaDbConnection) || ! $activeConn->isMaria()) {
+        throw new RuntimeException('Expected active Laravel MariaDbConnection for mariadb concurrency verification.');
+    }
+    $meta = \Illuminate\Support\Facades\DB::selectOne('SELECT VERSION() AS version, DATABASE() AS db_name');
+    $serverVersion = (string) ($meta->version ?? '');
+    $activeDb = (string) ($meta->db_name ?? '');
+    if (stripos($serverVersion, 'mariadb') === false || $activeDb !== $dbDatabase) {
+        throw new RuntimeException("Unexpected MariaDB identity: version={$serverVersion} db={$activeDb}");
+    }
+    $expectedSeries = getenv('EXPECT_MARIADB_SERIES') ?: '';
+    if ($expectedSeries !== '' && ! str_starts_with($serverVersion, $expectedSeries.'.')) {
+        throw new RuntimeException("Expected MariaDB series {$expectedSeries}.x, got {$serverVersion}");
+    }
+    echo "MariaDB verified: version={$serverVersion} db={$activeDb} connection=mariadb\n";
 }
 if (Artisan::call('migrate', ['--force' => true, '--seed' => true]) !== 0) {
     throw new RuntimeException(Artisan::output());

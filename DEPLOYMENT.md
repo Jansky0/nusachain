@@ -28,12 +28,31 @@ Dokumen ini menjelaskan konfigurasi environment **development**, **staging**, da
    - Backup produksi harian (DB + lampiran privat + SHA-256 + retensi 14 hari): `deploy/backup-nusachain.sh` (`bash deploy/backup-nusachain.sh`).
    - Database harian: `mysqldump --single-transaction --routines --triggers`.
    - Lampiran persisten: `storage/app/private/bukti_harga`, `storage/app/private/bukti_tindak_lanjut`, `storage/app/private/ews_dokumen`.
-   - Verifikasi pada instance MySQL 8.4 lokal khusus pengujian dengan akun `nc_test` yang dibatasi ke skema `nctest%`. Pasok `MYSQL_PASSWORD` dan `DB_PASSWORD` melalui lingkungan uji. Jangan tetapkan `DB_DATABASE`, `DB_URL`, `MYSQL_DATABASE` atau `MYSQL_RESTORE_DATABASE`. Setiap skrip membuat nama acak dan hanya membersihkan skema yang berhasil dibuatnya. Uji ini menggunakan data sintetis. Verifikasi backup operasional tetap dilakukan tersendiri.
+   - Verifikasi pada instance database lokal khusus pengujian dengan akun `nc_test` (dibatasi ke skema `nctest%`, serta `nusachain_mariadb_test` untuk PHPUnit MariaDB). Pasok `MYSQL_PASSWORD` / `MARIADB_PASSWORD` dan `DB_PASSWORD` melalui lingkungan uji. Jangan tetapkan `DB_DATABASE`, `DB_URL`, `MYSQL_DATABASE`, `MYSQL_RESTORE_DATABASE`, `MARIADB_DATABASE`, atau `MARIADB_RESTORE_DATABASE` untuk skrip upgrade/restore/concurrency karena setiap skrip membuat nama acak dan hanya membersihkan skema yang berhasil dibuatnya. Uji ini menggunakan data sintetis; verifikasi backup operasional tetap dilakukan tersendiri.
+
+     | Database | Kegunaan |
+     | :--- | :--- |
+     | SQLite Mobile | Penyimpanan antrean offline dan tiket lokal di aplikasi Flutter |
+     | SQLite CI | PHPUnit dan pengujian cepat terisolasi |
+     | MySQL 8.4 CI | Pengujian kompatibilitas tambahan (upgrade, backup, restore, concurrency) |
+     | MariaDB 10.11 CI | Pengujian kompatibilitas mesin database produksi (PHPUnit, upgrade, backup, restore, concurrency) |
+     | MariaDB Production | Penyimpanan utama aplikasi di CloudPanel VPS (`MariaDB 10.11.14`) |
+
      ```bash
+     # SQLite
+     cd backend-pabw && php artisan test && cd ..
+     DB_CONNECTION=sqlite php scripts/verify_parallel_concurrency.php
+
+     # MySQL 8.4
      MYSQL_HOST=127.0.0.1 MYSQL_USERNAME=nc_test bash scripts/verify_mysql_upgrade_and_restore.sh
      DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_USERNAME=nc_test php scripts/verify_parallel_concurrency.php
-     DB_CONNECTION=sqlite php scripts/verify_parallel_concurrency.php
+
+     # MariaDB 10.11 (container lokal terisolasi; jangan arahkan ke DB produksi)
+     cd backend-pabw && APP_ENV=testing DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=nusachain_mariadb_test DB_USERNAME=nc_test EXPECT_MARIADB_SERIES=10.11 php artisan test --configuration=phpunit.mariadb.xml && cd ..
+     APP_ENV=testing MARIADB_HOST=127.0.0.1 MARIADB_PORT=3306 MARIADB_USERNAME=nc_test EXPECT_MARIADB_SERIES=10.11 bash scripts/verify_mariadb_upgrade_and_restore.sh
+     APP_ENV=testing DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=3306 DB_USERNAME=nc_test EXPECT_MARIADB_SERIES=10.11 php scripts/verify_parallel_concurrency.php
      ```
+     > **Catatan batas pengujian CI:** Job `backend-mariadb` menjalankan container resmi `mariadb:10.11` pada runner Ubuntu untuk menguji kompatibilitas seri 10.11 (PHPUnit penuh, migrasi upgrade/rollback, `mariadb-dump`/restore, FK integrity, dan konkurensi paralel). Lingkungan CI ini tidak identik 1:1 dengan konfigurasi OS, patch minor (`10.11.14`), maupun tuning server pada CloudPanel VPS produksi, dan CI tidak pernah terhubung ke database produksi.
 5. Monitoring & health check:
    - `GET /api/health` → `200` (`status: ok`, `database: connected`) atau `503` bila database terputus.
    - Audit keamanan tercatat di tabel `audit_logs` (khusus Admin melalui `GET /api/audit-logs`, tanpa password/token/PII mentah).
