@@ -79,6 +79,141 @@ jobs:
           DB_PASSWORD: ci_test_only
         run: php scripts/verify_parallel_concurrency.php
 
+  backend-mariadb:
+    name: Backend (MariaDB 10.11 Integration, Upgrade, Restore & Concurrency)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_password
+          MARIADB_DATABASE: nusachain_mariadb_test
+          MARIADB_USER: nc_test
+          MARIADB_PASSWORD: ci_test_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+          --health-start-period=20s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, pdo_mysql, mysqli, curl, fileinfo, xml
+      - name: Install MariaDB client utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mariadb-client
+          mariadb --version
+          mariadb-dump --version
+      - name: Install backend dependencies and check security & platform requirements
+        working-directory: backend-pabw
+        run: |
+          composer validate --strict --no-check-publish
+          composer install --no-interaction --prefer-dist
+          composer check-platform-reqs
+          composer audit
+          cp .env.example .env
+          php artisan key:generate
+      - name: Provision least-privilege MariaDB testing grants on disposable runner
+        run: |
+          CNF_FILE="$(mktemp)"
+          trap 'rm -f "$CNF_FILE"' EXIT
+          chmod 600 "$CNF_FILE"
+          printf '[client]\nhost=127.0.0.1\nport=3306\nuser=root\npassword=ci_root_password\n' > "$CNF_FILE"
+          mariadb --defaults-file="$CNF_FILE" --skip-ssl <<'SQL'
+          GRANT ALL PRIVILEGES ON `nusachain_mariadb_test`.* TO 'nc_test'@'%';
+          GRANT ALL PRIVILEGES ON `nctest%`.* TO 'nc_test'@'%';
+          FLUSH PRIVILEGES;
+          SQL
+      - name: Verify MariaDB 10.11 server identity and Laravel mariadb driver
+        working-directory: backend-pabw
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: nusachain_mariadb_test
+          DB_USERNAME: nc_test
+          DB_PASSWORD: ci_test_only
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+          MAIL_MAILER: array
+          EXPECT_MARIADB_SERIES: "10.11"
+        run: |
+          php -r '
+          require "vendor/autoload.php";
+          $app = require "bootstrap/app.php";
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $conn = Illuminate\Support\Facades\DB::connection();
+          $pdoDriver = $conn->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
+          $row = Illuminate\Support\Facades\DB::selectOne("SELECT VERSION() AS version, @@version_comment AS comment, DATABASE() AS db_name");
+          echo "laravel_connection=" . $conn->getName() . "\n";
+          echo "connection_class=" . get_class($conn) . "\n";
+          echo "pdo_driver=" . $pdoDriver . "\n";
+          echo "server_version=" . $row->version . "\n";
+          echo "version_comment=" . $row->comment . "\n";
+          echo "active_database=" . $row->db_name . "\n";
+          if (! ($conn instanceof Illuminate\Database\MariaDbConnection) || ! $conn->isMaria()) {
+              fwrite(STDERR, "ERROR: Active Laravel connection is not MariaDbConnection.\n");
+              exit(1);
+          }
+          if ($pdoDriver === "sqlite" || stripos((string) $row->version, "mariadb") === false) {
+              fwrite(STDERR, "ERROR: Connected database is not MariaDB.\n");
+              exit(1);
+          }
+          if (! preg_match("/^10\\.11\\./", (string) $row->version)) {
+              fwrite(STDERR, "ERROR: Expected MariaDB 10.11.x, got {$row->version}.\n");
+              exit(1);
+          }
+          if ((string) $row->db_name !== "nusachain_mariadb_test") {
+              fwrite(STDERR, "ERROR: Unexpected active database {$row->db_name}.\n");
+              exit(1);
+          }
+          echo "OK: Verified MariaDB 10.11 via Laravel mariadb connection.\n";
+          '
+      - name: Run full Laravel PHPUnit suite against MariaDB 10.11
+        working-directory: backend-pabw
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: nusachain_mariadb_test
+          DB_USERNAME: nc_test
+          DB_PASSWORD: ci_test_only
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+          MAIL_MAILER: array
+          EXPECT_MARIADB_SERIES: "10.11"
+        run: php artisan test --configuration=phpunit.mariadb.xml
+      - name: Verify MariaDB 10.11 baseline upgrade, backup, restore, and rollback
+        env:
+          APP_ENV: testing
+          MARIADB_HOST: 127.0.0.1
+          MARIADB_PORT: 3306
+          MARIADB_USERNAME: nc_test
+          MARIADB_PASSWORD: ci_test_only
+          EXPECT_MARIADB_SERIES: "10.11"
+        run: bash scripts/verify_mariadb_upgrade_and_restore.sh
+      - name: Verify real multi-process parallel concurrency on MariaDB 10.11
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USERNAME: nc_test
+          DB_PASSWORD: ci_test_only
+          EXPECT_MARIADB_SERIES: "10.11"
+        run: php scripts/verify_parallel_concurrency.php
+
   frontend-and-e2e:
     name: Frontend (Lint, Audit, Build & Playwright E2E)
     runs-on: ubuntu-latest
